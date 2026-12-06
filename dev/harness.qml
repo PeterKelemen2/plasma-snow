@@ -4,7 +4,8 @@
 //   qml6 dev/harness.qml -- [key=value ...]
 //
 // Scene:   image=/path  fill=0|1|2|3|6 (Image.FillMode)  density= size= sizevar= speed=
-//          wind= gust= sway= spread= opacity= depth=0|1 spin=0|1  fps=30|60|0  paused=1
+//          wind= gust= sway= spread= opacity= depth=0|1 spin=0|1  shapes=1..7 (bit mask)
+//          fps=30|60|0  paused=1
 // Window:  fullscreen=1  w=  h=  (w/h set the scene size; screenshots use it even if
 //          the window is smaller)
 // Output:  seconds=N         quit after N s and print the average frame rate
@@ -65,6 +66,7 @@ Window {
         flakeOpacity: win.num("opacity", 90)
         depthEnabled: win.args.depth !== "0"
         spin: win.args.spin !== "0"
+        shapes: win.num("shapes", 7)
         fpsCap: win.num("fps", 30)
         running: win.args.paused !== "1" && win.args.record === undefined
 

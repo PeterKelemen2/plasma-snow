@@ -56,7 +56,8 @@ Item {
     readonly property real windPxPerSec: wind * 2.0
     readonly property real gustPxPerSec: gust / 100.0 * 120.0
 
-    // Flake texture size: power of two ≥ 2× the largest flake, clamped to 32..256
+    // Flake texture size (one atlas tile): power of two ≥ 2× the largest flake,
+    // clamped to 32..256
     readonly property int flakeTexSize: {
         const want = 2 * flakeSize * (1.0 + sizeVariation / 200.0);
         let s = 32;
@@ -67,22 +68,12 @@ Item {
     function v4(a) { return Qt.vector4d(a[0], a[1], a[2], a[3]); }
 
     // ---- textures (hidden; used only as shader inputs) ----
+    // All flake shapes in one texture (4 tiles in a row, the last one empty), so the
+    // shader samples one texture without branching on the shape.
     Image {
-        id: tex0; visible: false
-        source: Qt.resolvedUrl("../images/flake1.svg")
-        sourceSize: Qt.size(root.flakeTexSize, root.flakeTexSize)
-        mipmap: true; smooth: true
-    }
-    Image {
-        id: tex1; visible: false
-        source: Qt.resolvedUrl("../images/flake2.svg")
-        sourceSize: Qt.size(root.flakeTexSize, root.flakeTexSize)
-        mipmap: true; smooth: true
-    }
-    Image {
-        id: tex2; visible: false
-        source: Qt.resolvedUrl("../images/flake3.svg")
-        sourceSize: Qt.size(root.flakeTexSize, root.flakeTexSize)
+        id: flakeAtlas; visible: false
+        source: Qt.resolvedUrl("../images/flakes.svg")
+        sourceSize: Qt.size(4 * root.flakeTexSize, root.flakeTexSize)
         mipmap: true; smooth: true
     }
     Image {
@@ -150,7 +141,14 @@ Item {
         property real uSizeVar: root.sizeVariation / 100.0
         property real uSwayPx: root.swayPx
         property real uSpin: root.spin ? 1 : 0
-        property real uShapeMask: Math.max(1, root.shapes & 7)
+        // count of enabled shapes, then their atlas tiles (the list padded with the last one)
+        property vector4d uShapes: {
+            const on = [0, 1, 2].filter(s => root.shapes & (1 << s));
+            if (on.length === 0)
+                on.push(0);
+            return Qt.vector4d(on.length, on[0], on[Math.min(1, on.length - 1)], on[on.length - 1]);
+        }
+        property real uFlakeLod: Math.log2(root.flakeTexSize)
         property vector4d uTint: Qt.vector4d(root.tint.r * root.tint.a, root.tint.g * root.tint.a,
                                              root.tint.b * root.tint.a, root.tint.a)
 
@@ -172,9 +170,7 @@ Item {
             return Qt.vector4d((W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
         }
 
-        property variant flake0: tex0
-        property variant flake1: tex1
-        property variant flake2: tex2
+        property variant flakeTex: flakeAtlas
         property variant bgImage: bg
         property variant noiseTex: noise
     }

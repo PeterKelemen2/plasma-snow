@@ -47,7 +47,8 @@ layout(std140, binding = 0) uniform buf {
     float uSizeVar;       // 0..1
     float uSwayPx;        // sway amplitude in px at near depth (scaled by layer)
     float uSpin;          // 0 = off, 1 = on
-    float uShapeMask;     // bit mask of enabled shapes (1..7)
+    vec4 uShapes;         // enabled shapes: count, then their atlas tiles (0..2)
+    float uFlakeLod;      // log2(atlas tile size in texels)
     vec4 uTint;           // premultiplied flake color
 
     // background
@@ -57,11 +58,9 @@ layout(std140, binding = 0) uniform buf {
     float uTile;          // 0 / 1
 };
 
-layout(binding = 1) uniform sampler2D flake0;
-layout(binding = 2) uniform sampler2D flake1;
-layout(binding = 3) uniform sampler2D flake2;
-layout(binding = 4) uniform sampler2D bgImage;
-layout(binding = 5) uniform sampler2D noiseTex;
+layout(binding = 1) uniform sampler2D flakeTex;   // images/flakes.svg: 4 square tiles in a row
+layout(binding = 2) uniform sampler2D bgImage;
+layout(binding = 3) uniform sampler2D noiseTex;
 
 const int LAYERS = 4;
 const float PERIOD = 256.0;   // rows/columns before the noise pattern repeats = noise texture size
@@ -70,8 +69,8 @@ const float BASE_FREQ = TAU / 64.0;  // uTime wraps every 64 s; all sway/spin fr
 
 // Random numbers come from a 256x256 RGB noise texture (images/noise.png), sampled
 // with nearest filtering at a position in texture units (one texel per cell).
-// Neighbouring pixels read the same texel, so this is almost free, and much cheaper
-// than ALU hashes on iGPUs (Phase 0 measurement). The caller wraps p to [0, 1).
+// For the per-cell values this is cheaper than ALU hashes on iGPUs (Phase 0
+// measurement). The caller wraps p to [0, 1).
 vec3 rnd(vec2 p)
 {
     return textureLod(noiseTex, p, 0.0).rgb;
@@ -80,28 +79,6 @@ vec3 rnd(vec2 p)
 float pick(vec4 v, int i)
 {
     return i == 0 ? v.x : (i == 1 ? v.y : (i == 2 ? v.z : v.w));
-}
-
-vec4 sampleShape(int shape, vec2 uv, float lod)
-{
-    if (shape == 0) return textureLod(flake0, uv, lod);
-    if (shape == 1) return textureLod(flake1, uv, lod);
-    return textureLod(flake2, uv, lod);
-}
-
-// Map a random value to one of the enabled shapes in uShapeMask.
-int chooseShape(float r)
-{
-    int mask = int(uShapeMask);
-    int count = (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
-    int n = int(r * float(max(count, 1)));
-    for (int s = 0; s < 3; ++s) {
-        if (((mask >> s) & 1) == 1) {
-            if (n == 0) return s;
-            --n;
-        }
-    }
-    return 0;
 }
 
 vec3 background(vec2 px)
@@ -127,9 +104,8 @@ vec3 drawFlake(vec3 col, int i, vec2 c, vec3 h)
     float cell  = pick(uCell, i);
     float flake = pick(uFlake, i);
     vec3 h2 = rnd(fract(c + vec2(128.0, 101.0) / PERIOD));  // jitter y, sway freq, sway phase
-    vec3 h3 = rnd(fract(c + vec2(64.0, 37.0) / PERIOD));    // angle, spin, shape
 
-    float size  = flake * (1.0 + uSizeVar * (h.y * 2.0 - 1.0) * 0.5);
+    float size  = flake * (1.0 + uSizeVar * (h.y - 0.5));
     float swayA = uSwayPx * (flake / uFlake.w);
     float slack = max(cell - size - 2.0 * swayA, 0.0);
 
@@ -137,17 +113,21 @@ vec3 drawFlake(vec3 col, int i, vec2 c, vec3 h)
     local -= (vec2(h.z, h2.x) - 0.5) * slack;
     local.x -= swayA * sin(uTime * BASE_FREQ * floor(mix(6.0, 15.0, h2.y)) + h2.z * TAU);
 
-    float ang = h3.x * TAU + uSpin * uTime * BASE_FREQ * floor(mix(-6.0, 7.0, h3.y));
-    float c_ = cos(ang), s = sin(ang);
-    vec2 uv = mat2(c_, s, -s, c_) * local / size + 0.5;
-
-    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
+    // The flake shapes lie inside the circle inscribed in their square, so the rest
+    // of the cell is transparent: skip it before the rotation and the 3rd lookup.
+    if (dot(local, local) >= 0.25 * size * size)
         return col;
 
-    int shape = chooseShape(h3.z);
-    float texPx = float(textureSize(flake0, 0).x);
-    float lod = max(log2(texPx / size), 0.0);
-    vec4 f = sampleShape(shape, uv, lod) * uTint * pick(uAlpha, i);
+    vec3 h3 = rnd(fract(c + vec2(64.0, 37.0) / PERIOD));    // angle, spin, shape
+    float ang = h3.x * TAU + uSpin * uTime * BASE_FREQ * floor(mix(-6.0, 7.0, h3.y));
+    float cs = cos(ang), sn = sin(ang);
+    vec2 uv = mat2(cs, sn, -sn, cs) * local / size + 0.5;   // inside the circle, so in [0, 1]
+
+    // One of the enabled shapes; each is a tile of the atlas.
+    float n = floor(h3.z * uShapes.x);
+    float tile = n < 0.5 ? uShapes.y : (n < 1.5 ? uShapes.z : uShapes.w);
+    float lod = max(uFlakeLod - log2(size), 0.0);
+    vec4 f = textureLod(flakeTex, vec2((uv.x + tile) * 0.25, uv.y), lod) * uTint * pick(uAlpha, i);
     return f.rgb + col * (1.0 - f.a);
 }
 
