@@ -110,59 +110,73 @@ vec3 background(vec2 px)
     return col;
 }
 
+// Everything a layer needs once its cell lookup says "occupied".
+vec3 drawFlake(vec3 col, int i, float x, float y, int colW, int rowW, vec3 h)
+{
+    float cell  = pick(uCell, i);
+    float inv   = 1.0 / cell;
+    float flake = pick(uFlake, i);
+    int   lofs  = i * 61;
+    vec3 h2 = rnd(colW + lofs + 128, rowW + 101);  // jitter y, sway freq, sway phase
+    vec3 h3 = rnd(colW + lofs + 64, rowW + 37);    // angle, spin, shape
+
+    float size  = flake * (1.0 + uSizeVar * (h.y * 2.0 - 1.0) * 0.5);
+    float swayA = uSwayPx * (flake / pick(uFlake, LAYERS - 1));
+    float slack = max(cell - size - 2.0 * swayA, 0.0);
+
+    vec2 local = vec2(fract(x * inv), fract(y * inv)) * cell - 0.5 * cell;
+    local -= (vec2(h.z, h2.x) - 0.5) * slack;
+    local.x -= swayA * sin(uTime * BASE_FREQ * floor(mix(6.0, 15.0, h2.y)) + h2.z * TAU);
+
+    float ang = h3.x * TAU + uSpin * uTime * BASE_FREQ * floor(mix(-6.0, 7.0, h3.y));
+    float c = cos(ang), s = sin(ang);
+    vec2 uv = mat2(c, s, -s, c) * local / size + 0.5;
+
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
+        return col;
+
+    int shape = chooseShape(h3.z);
+    float texPx = float(textureSize(flake0, 0).x);
+    float lod = max(log2(texPx / size), 0.0);
+    vec4 f = sampleShape(shape, uv, lod) * uTint * pick(uAlpha, i);
+    return f.rgb + col * (1.0 - f.a);
+}
+
 void main()
 {
     vec2 px = qt_TexCoord0 * uResolution;
     vec3 col = background(px);
+    if (uOccupancy.w <= 0.0) {          // no snow at all (the near layer has the largest cells)
+        fragColor = vec4(col, 1.0) * qt_Opacity;
+        return;
+    }
 
-    for (int i = 0; i < LAYERS; ++i) {
-        float occ = pick(uOccupancy, i);
-        if (occ <= 0.0)
-            continue;
+    // Stage 1: the column of every layer. The four lookups don't depend on each
+    // other, so the GPU can issue them together instead of waiting for each.
+    vec4 inv = 1.0 / uCell;
+    vec4 x = px.x - uWindOff;
+    ivec4 colW = ivec4(floor(x * inv)) & 255;
+    vec4 colRnd = vec4(rnd(colW.x, 255).b, rnd(colW.y, 255 - 13).b,
+                       rnd(colW.z, 255 - 26).b, rnd(colW.w, 255 - 39).b);
 
-        float cell  = pick(uCell, i);
-        float inv   = 1.0 / cell;
-        float flake = pick(uFlake, i);
-        int   lofs  = i * 61;
+    // Stage 2: the row (speed class + per-column phase), then the cell lookups.
+    ivec4 cls = ivec4(colRnd * 4.0);
+    vec4 fo = vec4(pick(uFallOff0, cls.x), pick(uFallOff1, cls.y),
+                   pick(uFallOff2, cls.z), pick(uFallOff3, cls.w));
+    vec4 y = px.y - fo + colRnd * uCell * PERIOD;
+    ivec4 rowW = ivec4(floor(y * inv)) & 255;
+    vec3 h0 = rnd(colW.x,       rowW.x);
+    vec3 h1 = rnd(colW.y + 61,  rowW.y);
+    vec3 h2 = rnd(colW.z + 122, rowW.z);
+    vec3 h3 = rnd(colW.w + 183, rowW.w);
 
-        // Horizontal: wind offset, then find the column.
-        float x = px.x - pick(uWindOff, i);
-        int colW = int(floor(x * inv)) & 255;
-        float colRnd = rnd(colW, 255 - i * 13).b;
-
-        // Vertical: the column's speed class and a random per-column phase.
-        int cls = int(colRnd * 4.0);
-        vec4 fo = i == 0 ? uFallOff0 : (i == 1 ? uFallOff1 : (i == 2 ? uFallOff2 : uFallOff3));
-        float y = px.y - pick(fo, cls) + colRnd * cell * PERIOD;
-        int rowW = int(floor(y * inv)) & 255;
-
-        vec3 h = rnd(colW + lofs, rowW);               // occupancy, size, jitter x
-        if (h.x >= occ)
-            continue;
-        vec3 h2 = rnd(colW + lofs + 128, rowW + 101);  // jitter y, sway freq, sway phase
-        vec3 h3 = rnd(colW + lofs + 64, rowW + 37);    // angle, spin, shape
-
-        float size  = flake * (1.0 + uSizeVar * (h.y * 2.0 - 1.0) * 0.5);
-        float swayA = uSwayPx * (flake / pick(uFlake, LAYERS - 1));
-        float slack = max(cell - size - 2.0 * swayA, 0.0);
-
-        vec2 local = vec2(fract(x * inv), fract(y * inv)) * cell - 0.5 * cell;
-        local -= (vec2(h.z, h2.x) - 0.5) * slack;
-        local.x -= swayA * sin(uTime * BASE_FREQ * floor(mix(6.0, 15.0, h2.y)) + h2.z * TAU);
-
-        float ang = h3.x * TAU + uSpin * uTime * BASE_FREQ * floor(mix(-6.0, 7.0, h3.y));
-        float c = cos(ang), s = sin(ang);
-        vec2 uv = mat2(c, s, -s, c) * local / size + 0.5;
-
-        if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
-            continue;
-
-        int shape = chooseShape(h3.z);
-        float texPx = float(textureSize(flake0, 0).x);
-        float lod = max(log2(texPx / size), 0.0);
-        vec4 f = sampleShape(shape, uv, lod) * uTint * pick(uAlpha, i);
-
-        col = f.rgb + col * (1.0 - f.a);
+    // Stage 3: only occupied cells draw a flake (far to near).
+    bvec4 hit = lessThan(vec4(h0.x, h1.x, h2.x, h3.x), uOccupancy);
+    if (any(hit)) {
+        if (hit.x) col = drawFlake(col, 0, x.x, y.x, colW.x, rowW.x, h0);
+        if (hit.y) col = drawFlake(col, 1, x.y, y.y, colW.y, rowW.y, h1);
+        if (hit.z) col = drawFlake(col, 2, x.z, y.z, colW.z, rowW.z, h2);
+        if (hit.w) col = drawFlake(col, 3, x.w, y.w, colW.w, rowW.w, h3);
     }
 
     fragColor = vec4(col, 1.0) * qt_Opacity;
