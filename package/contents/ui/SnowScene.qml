@@ -49,8 +49,9 @@ Item {
     readonly property var layerAlpha: [0, 1, 2, 3].map(i =>
         flakeOpacity / 100.0 * (depthEnabled ? 0.45 + 0.55 * i / (layers - 1) : 1.0))
 
-    // Speed classes of columns (shader picks one per column)
-    readonly property var speedClasses: [0.85, 0.95, 1.05, 1.15]
+    // Columns fall at one of 4 speeds, 0.85 ... 1.15 (chosen in the shader). They are
+    // multiples of 1/speedPeriod, so the fall offset can be wrapped to speedPeriod.
+    readonly property real speedPeriod: 20
     readonly property real fallPxPerSec: 20 + speed * 2.8
     readonly property real windPxPerSec: wind * 2.0
     readonly property real gustPxPerSec: gust / 100.0 * 120.0
@@ -139,14 +140,12 @@ Item {
         property real uTime: 0
 
         property vector4d uCell: root.v4(root.layerCell)
+        property vector4d uScale: root.v4(root.layerCell.map(c => 1.0 / (c * root.period)))
         property vector4d uFlake: root.v4(root.layerFlake)
         property vector4d uOccupancy: root.v4(root.layerOcc)
         property vector4d uAlpha: root.v4(root.layerAlpha)
-        property vector4d uWindOff
-        property vector4d uFallOff0
-        property vector4d uFallOff1
-        property vector4d uFallOff2
-        property vector4d uFallOff3
+        property vector4d uWind     // set by advance()
+        property vector4d uFall
 
         property real uSizeVar: root.sizeVariation / 100.0
         property real uSwayPx: root.swayPx
@@ -201,6 +200,17 @@ Item {
         advance(dt);
     }
 
+    // Offsets for the shader, in noise-texture units (1.0 = one pattern period of
+    // a layer): wind wrapped to [0, 1), fall wrapped to [0, speedPeriod).
+    function windU(i) {
+        const p = layerCell[i] * period;
+        return wrap(_wind * layerK[i], p) / p;
+    }
+    function fallU(i) {
+        const p = layerCell[i] * period;
+        return wrap(_fall * layerK[i], p * speedPeriod) / p;
+    }
+
     // Move the snow forward by dt seconds and upload the uniforms.
     // The clock calls this through tick(); dev/harness.qml calls it directly
     // to record frame-exact animations.
@@ -209,18 +219,8 @@ Item {
         _fall += fallPxPerSec * dt;
         _wind += (windPxPerSec + gustPxPerSec * gustNoise(_time)) * dt;
 
-        const wo = [], fo = [[], [], [], []];
-        for (let i = 0; i < layers; ++i) {
-            const k = layerK[i], p = layerCell[i] * period;
-            wo.push(wrap(_wind * k, p));
-            for (let c = 0; c < 4; ++c)
-                fo[i].push(wrap(_fall * k * speedClasses[c], p));
-        }
-        fx.uWindOff = v4(wo);
-        fx.uFallOff0 = v4(fo[0]);
-        fx.uFallOff1 = v4(fo[1]);
-        fx.uFallOff2 = v4(fo[2]);
-        fx.uFallOff3 = v4(fo[3]);
+        fx.uWind = Qt.vector4d(windU(0), windU(1), windU(2), windU(3));
+        fx.uFall = Qt.vector4d(fallU(0), fallU(1), fallU(2), fallU(3));
         fx.uTime = wrap(_time, 64.0);
     }
 
