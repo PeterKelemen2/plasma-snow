@@ -15,7 +15,7 @@ jobs:
     name: Shaders are up to date
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Committed .qsb files match shader sources
         run: |
@@ -28,7 +28,7 @@ jobs:
           echo "ok: $actual"
 
   smoke:
-    name: Lint + render test (Qt ${{ matrix.qt }})
+    name: ${{ matrix.lint && 'Lint + render' || 'Render' }} test (Qt ${{ matrix.qt }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -36,10 +36,12 @@ jobs:
         include:
           - qt: '6.6.3'   # oldest supported (Plasma 6.0 needs Qt 6.6)
             arch: gcc_64
+            lint: false   # Qt 6.6 qmllint exits non-zero on warnings, and Plasma imports always warn on CI
           - qt: '6.8.3'   # Qt LTS
             arch: linux_gcc_64
+            lint: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install X server, Mesa and Qt runtime libraries
         run: |
@@ -60,6 +62,7 @@ jobs:
           cache: true
 
       - name: qmllint (fails on errors; warnings for Plasma-only imports are expected)
+        if: matrix.lint
         run: qmllint package/contents/ui/*.qml dev/*.qml
 
       - name: Render the scene with the committed shaders
@@ -72,20 +75,20 @@ jobs:
 
       - name: Upload screenshot and log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-qt${{ matrix.qt }}
           path: build/smoke/
           if-no-files-found: ignore
 
   package:
-    name: Package${{ startsWith(github.ref, 'refs/tags/v') && ' + GitHub release' || '' }}
+    name: Package (and release on v* tags)
     needs: [shaders-fresh, smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: write   # only used to create the release on tag pushes
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Work out the version
         id: version
@@ -103,7 +106,7 @@ jobs:
         run: scripts/package.sh "${{ steps.version.outputs.version }}"
 
       - name: Upload archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: plasmasnow-${{ steps.version.outputs.version }}
           path: |
