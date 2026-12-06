@@ -11,7 +11,7 @@
         "Id": "io.github.peterkelemen2.plasmasnow",
         "License": "GPL-2.0-or-later",
         "Name": "Snowfall",
-        "Version": "0.0.1",
+        "Version": "0.1.0",
         "Website": "https://github.com/PeterKelemen2/plasma-snow"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
