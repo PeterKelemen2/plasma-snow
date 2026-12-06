@@ -222,16 +222,19 @@ Item {
         fx.uTime = wrap(_time, 64.0);
     }
 
-    onRunningChanged: _last = 0
+    // The clock runs only while there is snow to move: without snow nothing on
+    // screen changes, so no frames are drawn at all.
+    readonly property bool animating: running && density > 0
+    onAnimatingChanged: _last = 0
 
     Timer {
         interval: root.fpsCap > 0 ? Math.round(1000 / root.fpsCap) : 1000
         repeat: true
-        running: root.running && root.fpsCap > 0
+        running: root.animating && root.fpsCap > 0
         onTriggered: root.tick()
     }
     FrameAnimation {
-        running: root.running && root.fpsCap <= 0
+        running: root.animating && root.fpsCap <= 0
         onTriggered: root.tick()
     }
 

@@ -5,7 +5,9 @@
 //
 // Scene:   image=/path  fill=0|1|2|3|6 (Image.FillMode)  density= size= sizevar= speed=
 //          wind= gust= sway= spread= opacity= depth=0|1 spin=0|1  shapes=1..7 (bit mask)
-//          fps=30|60|0  paused=1
+//          fps=30|60|20|0  paused=1
+//          redraw=1   keep redrawing at the fps cap even with density=0 (the scene
+//                     itself stops its clock when there is no snow)
 // Window:  fullscreen=1  w=  h=  (w/h set the scene size; screenshots use it even if
 //          the window is smaller)
 // Output:  seconds=N         quit after N s and print the average frame rate
@@ -84,6 +86,14 @@ Window {
         }
         onRunningChanged: console.log(running ? "resumed" : "paused")
         onDensityChanged: console.log("density", density)
+    }
+
+    // redraw=1 : redraw-cost control for measurements (density=0 draws no frames)
+    Timer {
+        interval: Math.round(1000 / Math.max(1, scene.fpsCap > 0 ? scene.fpsCap : 60))
+        repeat: true
+        running: win.args.redraw === "1" && scene.running && !scene.animating
+        onTriggered: scene.advance(interval / 1000)
     }
 
     Timer {
