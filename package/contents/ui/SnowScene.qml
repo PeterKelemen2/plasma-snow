@@ -202,9 +202,11 @@ Item {
 
     // Offsets for the shader, in noise-texture units (1.0 = one pattern period of
     // a layer): wind wrapped to [0, 1), fall wrapped to [0, speedPeriod).
+    // Layer i is also shifted by 61 * i whole columns, so the layers read different
+    // texel columns of the noise texture.
     function windU(i) {
         const p = layerCell[i] * period;
-        return wrap(_wind * layerK[i], p) / p;
+        return wrap(_wind * layerK[i] / p - 61 * i / period, 1.0);
     }
     function fallU(i) {
         const p = layerCell[i] * period;

@@ -40,6 +40,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 uOccupancy;      // probability that a cell holds a flake (0..1)
     vec4 uAlpha;          // layer opacity
     vec4 uWind;           // horizontal offset in texture units, wrapped to [0, 1)
+                          // (includes a fixed shift of 61 columns per layer)
     vec4 uFall;           // vertical offset of a speed-1.0 column in texture units,
                           // wrapped to [0, SPEED_PERIOD)
 
@@ -118,10 +119,10 @@ vec3 background(vec2 px)
     return col;
 }
 
-// Draws the flake of an occupied cell over col. c = the cell's noise position
-// (texture units, wrapped), cellPos = the pixel's position in the grid (texture
-// units), h = the cell's first noise texel.
-vec3 drawFlake(vec3 col, int i, vec2 c, vec2 cellPos, vec3 h)
+// Draws the flake of an occupied cell over col. c = the pixel's position in the
+// grid (texture units, wrapped; its texel is the cell's), h = the cell's first
+// noise texel.
+vec3 drawFlake(vec3 col, int i, vec2 c, vec3 h)
 {
     float cell  = pick(uCell, i);
     float flake = pick(uFlake, i);
@@ -132,7 +133,7 @@ vec3 drawFlake(vec3 col, int i, vec2 c, vec2 cellPos, vec3 h)
     float swayA = uSwayPx * (flake / uFlake.w);
     float slack = max(cell - size - 2.0 * swayA, 0.0);
 
-    vec2 local = (fract(cellPos * PERIOD) - 0.5) * cell;
+    vec2 local = (fract(c * PERIOD) - 0.5) * cell;
     local -= (vec2(h.z, h2.x) - 0.5) * slack;
     local.x -= swayA * sin(uTime * BASE_FREQ * floor(mix(6.0, 15.0, h2.y)) + h2.z * TAU);
 
@@ -159,12 +160,13 @@ void main()
         return;
     }
 
-    // Stage 1: the column of every layer, and its random value (from a texel row of
-    // its own per layer). The four lookups are independent, so they run together.
+    // Stage 1: the column of every layer, and its random value. The texture sampler
+    // is the bottleneck here, so the column value comes from a small ALU hash of the
+    // (wrapped, whole-number) column index instead of 4 more texture lookups.
+    // The CPU shifts each layer's uWind by 61 columns, so the layers use different
+    // texel columns.
     vec4 u = fract(px.x * uScale - uWind);
-    const vec4 colRow = (vec4(255.0, 242.0, 229.0, 216.0) + 0.5) / PERIOD;
-    vec4 colRnd = vec4(rnd(vec2(u.x, colRow.x)).b, rnd(vec2(u.y, colRow.y)).b,
-                       rnd(vec2(u.z, colRow.z)).b, rnd(vec2(u.w, colRow.w)).b);
+    vec4 colRnd = fract(sin(floor(u * PERIOD) + vec4(0.0, 256.0, 512.0, 768.0)) * 43758.5453);
 
     // Stage 2: the row. Each column has a random phase (colRnd) and falls at one of
     // 4 speeds, 0.85 ... 1.15 = 17/20 ... 23/20. uFall is wrapped to 20 (texture
@@ -172,20 +174,19 @@ void main()
     vec4 speed = 0.85 + 0.1 * floor(colRnd * 4.0);
     vec4 v = fract(px.y * uScale + colRnd - uFall * speed);
 
-    // The cell lookups, at a different texel column per layer (61 apart).
-    vec4 uc = fract(u + vec4(0.0, 61.0, 122.0, 183.0) / PERIOD);
-    vec3 h0 = rnd(vec2(uc.x, v.x));
-    vec3 h1 = rnd(vec2(uc.y, v.y));
-    vec3 h2 = rnd(vec2(uc.z, v.z));
-    vec3 h3 = rnd(vec2(uc.w, v.w));
+    // The cell lookups.
+    vec3 h0 = rnd(vec2(u.x, v.x));
+    vec3 h1 = rnd(vec2(u.y, v.y));
+    vec3 h2 = rnd(vec2(u.z, v.z));
+    vec3 h3 = rnd(vec2(u.w, v.w));
 
     // Stage 3: only occupied cells draw a flake (far to near).
     bvec4 hit = lessThan(vec4(h0.x, h1.x, h2.x, h3.x), uOccupancy);
     if (any(hit)) {
-        if (hit.x) col = drawFlake(col, 0, vec2(uc.x, v.x), vec2(u.x, v.x), h0);
-        if (hit.y) col = drawFlake(col, 1, vec2(uc.y, v.y), vec2(u.y, v.y), h1);
-        if (hit.z) col = drawFlake(col, 2, vec2(uc.z, v.z), vec2(u.z, v.z), h2);
-        if (hit.w) col = drawFlake(col, 3, vec2(uc.w, v.w), vec2(u.w, v.w), h3);
+        if (hit.x) col = drawFlake(col, 0, vec2(u.x, v.x), h0);
+        if (hit.y) col = drawFlake(col, 1, vec2(u.y, v.y), h1);
+        if (hit.z) col = drawFlake(col, 2, vec2(u.z, v.z), h2);
+        if (hit.w) col = drawFlake(col, 3, vec2(u.w, v.w), h3);
     }
 
     fragColor = vec4(col, 1.0) * qt_Opacity;
