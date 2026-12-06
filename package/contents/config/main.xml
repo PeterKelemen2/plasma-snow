@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- Wallpaper -->
+    <entry name="Image" type="String"><default></default></entry>
+    <entry name="FillMode" type="Int"><default>2</default></entry>
+    <entry name="BackgroundColor" type="Color"><default>#0b1a2e</default></entry>
+
+    <!-- Snow -->
+    <entry name="Density" type="Int"><default>150</default><min>0</min><max>1000</max></entry>
+    <entry name="FlakeSize" type="Int"><default>18</default><min>4</min><max>64</max></entry>
+    <entry name="SizeVariation" type="Int"><default>40</default><min>0</min><max>100</max></entry>
+    <entry name="Speed" type="Int"><default>50</default><min>1</min><max>100</max></entry>
+    <entry name="Wind" type="Int"><default>10</default><min>-100</min><max>100</max></entry>
+    <entry name="Gust" type="Int"><default>30</default><min>0</min><max>100</max></entry>
+    <entry name="Sway" type="Int"><default>30</default><min>0</min><max>100</max></entry>
+    <entry name="DepthEnabled" type="Bool"><default>true</default></entry>
+    <entry name="DepthSpread" type="Int"><default>60</default><min>0</min><max>100</max></entry>
+    <entry name="Rotation" type="Bool"><default>true</default></entry>
+    <entry name="Opacity" type="Int"><default>90</default><min>10</min><max>100</max></entry>
+    <entry name="Tint" type="Color"><default>#ffffff</default></entry>
+    <entry name="Shapes" type="Int"><default>7</default><min>1</min><max>7</max></entry>
+
+    <!-- Performance -->
+    <entry name="FpsCap" type="Int"><default>30</default></entry>
+    <entry name="PauseWhenCovered" type="Bool"><default>true</default></entry>
+  </group>
+</kcfg>
