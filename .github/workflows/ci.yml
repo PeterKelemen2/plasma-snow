@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   shaders-fresh:
-    name: Shaders are up to date
+    name: Generated files are up to date
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -26,6 +26,14 @@ jobs:
             exit 1
           fi
           echo "ok: $actual"
+
+      - name: Flake atlas matches flake1-3.svg
+        run: |
+          python3 -I scripts/gen-flake-atlas.py
+          if ! git diff --exit-code package/contents/images/flakes.svg; then
+            echo "::error::package/contents/images/flakes.svg is stale. Run scripts/gen-flake-atlas.py and commit it."
+            exit 1
+          fi
 
   smoke:
     name: ${{ matrix.lint && 'Lint + render' || 'Render' }} test (Qt ${{ matrix.qt }})
