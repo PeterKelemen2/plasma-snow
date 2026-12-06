@@ -40,13 +40,13 @@ A larger scene with `w=`/`h=` does **not** cost more GPU time: live frames are s
 
 ## 3. Results
 
-Harness, 1280×720 window (fullscreen: 1366×768), GPU at the 300 MHz floor unless the clock column says otherwise. `v0.1.1` = the release; `perf` = this round of changes (§4), measured interleaved with v0.1.1 in one session (2026-12-06, `scripts/bench.sh -r 3 -s 8`). Median [min–max] of 3 rounds.
+Harness, 1280×720 window (fullscreen: 1366×768), GPU at the 300 MHz floor unless the clock column says otherwise. `v0.1.1` = the release; `v0.2.0` = this round of changes (§4), measured interleaved with v0.1.1 in one session (2026-12-06, `scripts/bench.sh -r 3 -s 8`). Median [min–max] of 3 rounds.
 
 ### 3.1 Summary: GPU time per frame (ms)
 
 Add a column per release.
 
-| Config | v0.1.1 | perf |
+| Config | v0.1.1 | v0.2.0 |
 |---|---|---|
 | redraw control (`density=0 redraw=1`) | 1.00 | 0.71 |
 | no snow (`density=0`) | 1.00 | no frames |
@@ -77,7 +77,7 @@ For reference: a trivial full-screen shader (one color) takes 0.66 ms, so the sn
 | image | 5.46 [5.45–5.47] | 1.73 | 30.5 | 60.3 [60.1–60.4] | 318 [318–323] | 5.4 [5.2–5.6] |
 | fullscreen | 5.94 [5.93–5.95] | 1.81 | 30.8 | 28.5 [28.5–28.6]³ | 305 [305–307] | 7.4 [7.3–7.4] |
 
-### 3.3 perf (this round)
+### 3.3 v0.2.0
 
 | Config | GPU ms/frame | GPU Mcycles/frame | frames/s | GPU busy % | GPU MHz | CPU % |
 |---|---|---|---|---|---|---|
@@ -107,7 +107,7 @@ Wallpaper active on the real desktop (1366×768, default settings, user's backgr
 |---|---|---|---|
 | desktop covered (paused), either version | 20.0–20.6 | 300 | 0.0–0.2 |
 | v0.1.1, snowing | 50.5–50.9 / 41.0–41.2 | 305–313 | 8.0–8.7 |
-| perf, snowing | 41.3–41.6 / 30.8 | 300 | 8.2–8.6 |
+| v0.2.0, snowing | 41.3–41.6 / 30.8 | 300 | 8.2–8.6 |
 
 GPU frame times can't be taken inside plasmashell without restarting it with the profiling variables, so they were not measured there.
 

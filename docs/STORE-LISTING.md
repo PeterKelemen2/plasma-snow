@@ -8,7 +8,7 @@ Everything needed to publish Snowfall on [store.kde.org](https://store.kde.org).
 
 - [ ] A store.kde.org account (KDE Store accounts are shared with the other Pling/OpenDesktop sites).
 - [ ] The release you're uploading is published on GitHub: `plasmasnow-<version>.tar.gz` from [Releases](https://github.com/PeterKelemen2/plasma-snow/releases).
-- [ ] **Upload a release that contains the SVG aspect-ratio fix** (see CHANGELOG, "Unreleased"). In 0.1.0, SVG wallpapers are stretched in the two "Scaled …" positioning modes, and store users are likely to try SVGs.
+- [ ] Upload **0.2.0 or newer** (it has the SVG aspect-ratio fix from 0.1.1 and the performance work).
 
 ## 2. Fields
 
@@ -16,7 +16,7 @@ Everything needed to publish Snowfall on [store.kde.org](https://store.kde.org).
 |-------|-------|
 | **Title** | `Snowfall` |
 | **Category** | The **Plasma 6** wallpaper plugins category. Don't pick the Plasma 5 one: Plasma 6's Get New… dialog lists only Plasma 6 categories. |
-| **Version** | Same as the file, e.g. `0.1.1` |
+| **Version** | Same as the file, e.g. `0.2.0` |
 | **License** | GPL-2.0-or-later ("GPLv2 or later") |
 | **Homepage / Source** | `https://github.com/PeterKelemen2/plasma-snow` |
 | **Tags** | `snow`, `winter`, `christmas`, `animated`, `wallpaper`, `plasma6`, `lightweight` |
@@ -63,6 +63,13 @@ Source code, bug reports and how it works: https://github.com/PeterKelemen2/plas
 ```
 
 ### Changelog (for the release's "Changelog" entry)
+
+For **0.2.0**:
+```
+• Much lighter on the GPU: the snow now takes about a third of the GPU time per frame (1.78 ms instead of 5.12 ms on an Intel UHD 620), with the same look.
+• No frames are drawn while density is 0.
+• New 20 fps option for the lowest power use (30 fps stays the default).
+```
 
 For **0.1.1**:
 ```
