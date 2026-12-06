@@ -85,7 +85,7 @@ Related documents:
 - [x] Baseline vs `org.kde.snow` in plasmashell: 8.5 % vs 11.8 % CPU, GPU at minimum clock for both
 - [x] Shader optimized: noise-texture lookups instead of ALU hashes (GPU clock about 390 → 320 MHz)
 - [x] Hover check: the wallpaper does **not** get hover under Folder View (mouse feature needs an ancestor-handler spike)
-- [ ] `.qsb` compatibility with Qt 6.6, moved to P3.1 (CI)
+- [x] `.qsb` compatibility: baked with `--qsbversion 65` (readable by Qt ≥ 6.5). CI render-tests the committed shaders on Qt 6.6.3 and 6.8.3.
 
 ### Phase 1: MVP wallpaper
 - [x] P1.1 Repo skeleton (ARCHITECTURE §2), `metadata.json`, `install.sh`, `build-shaders.sh`, a dev harness
@@ -113,7 +113,7 @@ Related documents:
 **Exit:** all v1.0 features are done, the performance budget is met, and there is no visible jumping, popping or tearing.
 
 ### Phase 3: Release
-- [ ] P3.1 GitHub Actions: build shaders (Qt 6.6), lint the QML, package `.tar.gz`, attach it to the release when a tag is pushed
+- [x] P3.1 GitHub Actions: shader freshness check, qmllint + render test on Qt 6.6.3 and 6.8.3, package `.tar.gz`, attach it to the release when a tag is pushed (RELEASE §4). Shaders are baked in the Qt 6.5 format with `--qsbversion 65`. *First run on GitHub still pending (no remote yet).*
 - [ ] P3.2 README with screenshots and a GIF, install instructions (GUI and `kpackagetool6`)
 - [ ] P3.3 First GitHub release `v1.0.0`
 - [ ] P3.4 KDE Store listing (RELEASE §4)
@@ -128,7 +128,7 @@ Mouse interaction first, then the other backlog items, as you decide.
 | Risk | Impact | Mitigation |
 |------|--------|-----------|
 | Per-pixel shader cost at 4K on an iGPU | Higher GPU clock and power on large screens | Measure in P2.6. Options: fewer layers, a 20 fps option, the C++ fallback as a last resort. |
-| `.qsb` format version too new for older Qt | The plugin loads blank on older distros | Build shaders with the oldest supported Qt in CI (RELEASE §2). |
+| `.qsb` format version too new for older Qt | The plugin loads blank on older distros | `--qsbversion 65`, plus the CI render test on Qt 6.6.3 (RELEASE §2). |
 | The desktop surface is recomposited by KWin every frame (Qt Quick reports full-window damage) | Power use comes from compositing, not from our shader | The FPS cap (30 fps default) and pause-when-covered. Measure it in P0.5/P2.6. |
 | A large wallpaper image is re-blitted every frame | Memory bandwidth cost on the iGPU | Set the Image `sourceSize` to the screen size (no oversized textures). Measure. |
 | Plasma API changes between 6.x versions | Breakage | Use only the documented `WallpaperItem` / `configuration` API. Test on the oldest and newest versions. |

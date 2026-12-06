@@ -28,14 +28,15 @@ The plugin is a **KPackage** of type `Plasma/Wallpaper`. It is the `package/` fo
 
 ## 2. Shaders (`.qsb`)
 
-- The sources are in `shaders/*.vert|frag` (GLSL 440). `scripts/build-shaders.sh` runs:
+- The sources are in `shaders/*.frag` (GLSL 440). `scripts/build-shaders.sh` runs:
   ```sh
-  qsb --glsl "300 es,150,330" -o package/contents/shaders/snow.frag.qsb shaders/snow.frag
+  qsb --qsbversion 65 --glsl "300 es,150,330" -o package/contents/shaders/snow.frag.qsb shaders/snow.frag
   ```
-  SPIR-V (for Vulkan) is always included. GLSL 100 es/120 are left out on purpose: the shader needs `texelFetch`, `textureLod` and integer ops. HLSL/MSL aren't needed on Linux.
-  Locally, `qsb` is at `/usr/lib/qt6/bin/qsb`.
-- **Compatibility rule:** newer Qt versions can read `.qsb` files made by older `qsb`, but not the other way round. CI builds the release shaders with **Qt 6.6** (the oldest supported version) using `aqtinstall` or a Qt 6.6 container.
-- The generated `.qsb` files are **committed**, so a plain `git clone` plus `install.sh` works. CI checks that they match the sources.
+  - `--qsbversion 65` writes the **Qt 6.5 file format** (`QSB_VERSION: 8`). Without it, a newer `qsb` writes a format that older Qt can't load (Qt 6.12 writes version 9). Every Qt ≥ 6.5 reads version 8, so one build covers our whole range (Qt 6.6+).
+  - SPIR-V (for Vulkan) is always included. GLSL 100 es/120 are left out on purpose: the shader needs `texelFetch`, `textureLod` and integer ops. HLSL/MSL aren't needed on Linux.
+- The `.qsb` files are **committed**, and release archives ship exactly those files.
+- `build-shaders.sh` also writes `package/contents/shaders/SOURCES.sha256`, a hash of the shader sources and of `build-shaders.sh` itself. CI recomputes it, so a shader edit without a rebuild fails CI.
+- Without `qsb` installed (no `qt6-shadertools`), `build-shaders.sh` keeps the committed files, so `install.sh` still works.
 
 ## 3. Local development
 
@@ -53,16 +54,31 @@ The plugin is a **KPackage** of type `Plasma/Wallpaper`. It is the `package/` fo
 
 ## 4. Distribution
 
-### Phase A: GitHub Releases
-- `.github/workflows/release.yml` runs when a tag `v*` is pushed:
-  1. Build the shaders with Qt 6.6 and check them against the committed copies
-  2. Run `qmllint` on all QML (warnings are allowed, errors fail the build)
-  3. Set `Version` in `metadata.json` from the tag
-  4. `tar czf plasmasnow-<ver>.tar.gz -C package .` (the package root must be at the top of the archive)
-  5. Attach the archive to the GitHub release, together with its SHA256
-- How users install it:
-  - GUI: Desktop → Configure Desktop and Wallpaper → Wallpaper type → **Get New Plugins… → Install from File**, or
-  - CLI: `kpackagetool6 -t Plasma/Wallpaper -i plasmasnow-<ver>.tar.gz`
+### Phase A: GitHub Releases (CI: `.github/workflows/ci.yml`)
+
+Runs on every push to `main`, on pull requests and on `v*` tags:
+
+| Job | What it checks |
+|-----|----------------|
+| **Shaders are up to date** | `SOURCES.sha256` matches the current shader sources (see §2) |
+| **Lint + render test** (Qt 6.6.3 and Qt 6.8.3) | `qmllint` (errors fail; warnings about Plasma-only imports are expected), then `scripts/smoke-test.sh` under `xvfb-run` with Mesa: renders the harness with the **committed** shaders, fails on shader/image/QML errors in the log, and `scripts/check-render.py` checks that the screenshot has the background color and enough flake pixels. The screenshot and log are uploaded as an artifact. |
+| **Package** | `scripts/package.sh <version>` → `plasmasnow-<version>.tar.gz` + `.sha256` (uploaded as an artifact). Version: the tag without `v`, or `<metadata version>+git.<sha>` for untagged builds. **On a `v*` tag it also creates the GitHub release** with both files and auto-generated notes. |
+
+To release: bump `Version` in `package/metadata.json`, commit, then `git tag v1.0.0 && git push --tags`.
+
+The archive has one top-level folder named after the plugin ID (with `LICENSES/` inside). It is reproducible: fixed owner, mtime and order. It was tested locally with `kpackagetool6 -t Plasma/Wallpaper -u`.
+
+How users install it:
+- GUI: Desktop → Configure Desktop and Wallpaper → Wallpaper type → **Get New Plugins… → Install from File**, or
+- CLI: `kpackagetool6 -t Plasma/Wallpaper -i plasmasnow-<version>.tar.gz`
+
+Run locally:
+
+| Check | Command |
+|-------|---------|
+| Render test | `scripts/smoke-test.sh` (uses `qml`/`qml6` from PATH) |
+| Shader freshness | `[ "$(scripts/shader-sources-hash.sh)" = "$(cat package/contents/shaders/SOURCES.sha256)" ]` |
+| Archive | `scripts/package.sh [version]` → `build/` |
 
 ### Phase B: KDE Store (store.kde.org)
 - Create a store.kde.org account and add a product in the **Plasma 6 wallpaper plugins** category.
