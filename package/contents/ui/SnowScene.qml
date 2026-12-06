@@ -26,7 +26,7 @@ Item {
     property real flakeOpacity: 90      // 10..100
     property color tint: "white"
     property int shapes: 7              // bit mask
-    property int fpsCap: 30             // 30, 60, 0 = vsync
+    property int fpsCap: 30             // 20, 30, 60, 0 = vsync
     property bool running: true
 
     // ---- derived per-layer values ----

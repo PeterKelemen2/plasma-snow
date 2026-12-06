@@ -276,6 +276,7 @@ Kirigami.FormLayout {
         textRole: "text"
         valueRole: "value"
         model: [
+            { text: i18nd(root.domain, "20 fps (saves power, less smooth)"), value: 20 },
             { text: i18nd(root.domain, "30 fps (recommended)"), value: 30 },
             { text: i18nd(root.domain, "60 fps"), value: 60 },
             { text: i18nd(root.domain, "Match display (uses the most power)"), value: 0 }
