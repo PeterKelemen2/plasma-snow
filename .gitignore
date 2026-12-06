@@ -3,3 +3,4 @@
 *.qmlc
 *.jsc
 .cache/
+/.claude/

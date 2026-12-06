@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Performance
+- The snow costs about a third of the GPU time it did in 0.1.1: 1.78 ms instead of 5.12 ms per frame on an Intel UHD 620 at 1280×720, 30 fps, with the same look. The GPU now stays at its lowest clock while snowing. Figures and method: docs/PERFORMANCE.md.
+- No frames are drawn at all while density is 0.
+
+### Added
+- 20 fps frame rate option, for the lowest power use (30 fps stays the default).
+
 ## 0.1.1 — 2026-12-06
 
 ### Fixed
