@@ -114,9 +114,9 @@ Related documents:
 
 ### Phase 3: Release
 - [x] P3.1 GitHub Actions: shader freshness check, qmllint + render test on Qt 6.6.3 and 6.8.3, package `.tar.gz`, attach it to the release when a tag is pushed (RELEASE §4). Shaders are baked in the Qt 6.5 format with `--qsbversion 65`. *First run on GitHub still pending (no remote yet).*
-- [ ] P3.2 README with screenshots and a GIF, install instructions (GUI and `kpackagetool6`)
-- [ ] P3.3 First GitHub release `v1.0.0`
-- [ ] P3.4 KDE Store listing (RELEASE §4)
+- [x] P3.2 README with screenshots and a GIF, install instructions (GUI and `kpackagetool6`)
+- [x] P3.3 First GitHub release: `v0.1.0` (2026-12-06), built and published by CI
+- [ ] P3.4 KDE Store listing: text, screenshots, GIF and icon ready in [STORE-LISTING.md](STORE-LISTING.md); publishing needs your store account
 
 ### Phase 4: Later (backlog, §3)
 Mouse interaction first, then the other backlog items, as you decide.

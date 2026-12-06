@@ -2,9 +2,18 @@
 //
 // Runs SnowScene outside plasmashell.
 //   qml6 dev/harness.qml -- [key=value ...]
-// Keys: image=/path.jpg fill=0|1|2|3|6 (Image.FillMode) fps=30|60|0 density=150 size=18 wind=10 fullscreen=1 paused=1 seconds=N shot=/out.png
-// While running: Space = pause/resume, F = cycle fps cap, Up/Down = density ±50.
-// Prints frames rendered per second to stdout every 2 s (printing does not trigger redraws).
+//
+// Scene:   image=/path  fill=0|1|2|3|6 (Image.FillMode)  density= size= sizevar= speed=
+//          wind= gust= sway= spread= opacity= depth=0|1 spin=0|1  fps=30|60|0  paused=1
+// Window:  fullscreen=1  w=  h=  (w/h set the scene size; screenshots use it even if
+//          the window is smaller)
+// Output:  seconds=N         quit after N s and print the average frame rate
+//          shot=/out.png     save a screenshot after 3 s
+//          record=/dir frames=N rate=30
+//                            save N frames, each exactly 1/rate s apart, then quit
+//                            (dir/frame_0000.png …); the live clock is stopped
+// Keys:    Space = pause/resume, F = cycle fps cap, Up/Down = density ±50.
+// Prints frames rendered per second every 2 s (printing does not trigger redraws).
 
 import QtQuick
 import QtQuick.Window
@@ -16,6 +25,7 @@ Window {
     height: 720
     visible: true
     title: "plasma-snow harness"
+    color: "black"
 
     readonly property var args: {
         const out = {};
@@ -24,6 +34,9 @@ Window {
             if (m) out[m[1]] = m[2];
         }
         return out;
+    }
+    function num(key, fallback) {
+        return args[key] !== undefined ? parseFloat(args[key]) : fallback;
     }
 
     visibility: args.fullscreen === "1" ? Window.FullScreen : Window.Windowed
@@ -35,15 +48,25 @@ Window {
 
     SnowScene {
         id: scene
-        anchors.fill: parent
+        width: win.args.w ? parseInt(win.args.w) : win.width
+        height: win.args.h ? parseInt(win.args.h) : win.height
         focus: true
+
         imageSource: win.args.image ? "file://" + win.args.image : ""
-        fpsCap: win.args.fps !== undefined ? parseInt(win.args.fps) : 30
-        density: win.args.density !== undefined ? parseFloat(win.args.density) : 150
-        flakeSize: win.args.size !== undefined ? parseFloat(win.args.size) : 18
-        wind: win.args.wind !== undefined ? parseFloat(win.args.wind) : 10
-        running: win.args.paused !== "1"
-        fillMode: win.args.fill !== undefined ? parseInt(win.args.fill) : Image.PreserveAspectCrop
+        fillMode: win.num("fill", Image.PreserveAspectCrop)
+        density: win.num("density", 150)
+        flakeSize: win.num("size", 18)
+        sizeVariation: win.num("sizevar", 40)
+        speed: win.num("speed", 50)
+        wind: win.num("wind", 10)
+        gust: win.num("gust", 30)
+        sway: win.num("sway", 30)
+        depthSpread: win.num("spread", 60)
+        flakeOpacity: win.num("opacity", 90)
+        depthEnabled: win.args.depth !== "0"
+        spin: win.args.spin !== "0"
+        fpsCap: win.num("fps", 30)
+        running: win.args.paused !== "1" && win.args.record === undefined
 
         Keys.onSpacePressed: running = !running
         Keys.onUpPressed: density += 50
@@ -62,12 +85,13 @@ Window {
     }
 
     Timer {
-        interval: 2000; repeat: true; running: true
+        interval: 2000; repeat: true; running: win.args.record === undefined
         onTriggered: {
             console.log("fps:", (win.frames / 2).toFixed(1));
             win.frames = 0;
         }
     }
+
     // shot=/path.png : save a screenshot of the scene after 3 s
     Timer {
         interval: 3000
@@ -77,6 +101,32 @@ Window {
             console.log("saved", win.args.shot);
         })
     }
+
+    // record=/dir : frame-exact capture
+    property int recFrame: 0
+    function recordNext() {
+        const total = parseInt(args.frames || "90");
+        if (recFrame >= total) {
+            console.log("recorded", total, "frames to", args.record);
+            Qt.quit();
+            return;
+        }
+        scene.advance(1.0 / num("rate", 30));
+        scene.grabToImage(r => {
+            r.saveToFile(args.record + "/frame_" + String(recFrame).padStart(4, "0") + ".png");
+            recFrame++;
+            recordNext();
+        });
+    }
+    Timer {
+        interval: 1500   // let images and SVGs load first
+        running: win.args.record !== undefined
+        onTriggered: {
+            scene.advance(3.0);   // start mid-fall rather than at t = 0
+            win.recordNext();
+        }
+    }
+
     Timer {
         interval: (parseFloat(win.args.seconds) || 0) * 1000
         running: interval > 0

@@ -95,14 +95,36 @@ Item {
         asynchronous: true
         cache: false
         smooth: true
-        // Load the image no bigger than needed. Tile/Pad keep the native size.
+        // Load the image no bigger than needed. Tile/Pad keep the native size,
+        // Stretch loads exactly the screen size.
+        // Crop and Fit set only ONE dimension so the aspect ratio is kept (with both
+        // set, SVGs are drawn distorted into that exact box). We start with the
+        // width; if the result doesn't cover (Crop) or fit (Fit) the screen, we
+        // reload once by height instead.
+        property bool byHeight: false
         sourceSize: {
-            const m = Math.max(root.width, root.height);
+            const W = Math.ceil(root.width), H = Math.ceil(root.height);
             switch (root.fillMode) {
             case Image.Tile: case Image.Pad: return undefined;
-            case Image.PreserveAspectCrop: return Qt.size(m, m);
-            default: return Qt.size(root.width, root.height);
+            case Image.Stretch: return Qt.size(W, H);
+            default: return byHeight ? Qt.size(0, H) : Qt.size(W, 0);
             }
+        }
+        onStatusChanged: {
+            if (status !== Image.Ready || byHeight)
+                return;
+            const crop = root.fillMode === Image.PreserveAspectCrop;
+            const fit = root.fillMode === Image.PreserveAspectFit;
+            if ((crop && implicitHeight < root.height - 0.5) || (fit && implicitHeight > root.height + 0.5))
+                byHeight = true;
+        }
+        function resetSizing() { byHeight = false; }
+        Connections {
+            target: root
+            function onImageSourceChanged() { bg.resetSizing(); }
+            function onFillModeChanged() { bg.resetSizing(); }
+            function onWidthChanged() { bg.resetSizing(); }
+            function onHeightChanged() { bg.resetSizing(); }
         }
     }
 
@@ -176,7 +198,13 @@ Item {
         const now = Date.now() / 1000.0;
         const dt = _last > 0 ? Math.min(now - _last, 0.1) : 0;
         _last = now;
+        advance(dt);
+    }
 
+    // Move the snow forward by dt seconds and upload the uniforms.
+    // The clock calls this through tick(); dev/harness.qml calls it directly
+    // to record frame-exact animations.
+    function advance(dt) {
         _time += dt;
         _fall += fallPxPerSec * dt;
         _wind += (windPxPerSec + gustPxPerSec * gustNoise(_time)) * dt;

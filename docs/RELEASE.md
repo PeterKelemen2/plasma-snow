@@ -81,6 +81,7 @@ Run locally:
 | Archive | `scripts/package.sh [version]` → `build/` |
 
 ### Phase B: KDE Store (store.kde.org)
+- **Ready-to-paste listing, assets and checklist: [STORE-LISTING.md](STORE-LISTING.md).**
 - Create a store.kde.org account and add a product in the **Plasma 6 wallpaper plugins** category.
 - Upload the same `.tar.gz` that the release builds. Plasma's "Get New Wallpaper Plugins…" dialog installs straight from the store, and updates show when you upload a new file with a higher version.
 - The listing needs: a description, at least 3 screenshots (light and dark image, settings page), a GPL-2.0-or-later license and a link to the source.

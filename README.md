@@ -2,7 +2,7 @@
 
 Your wallpaper image with gently falling snow, drawn on the GPU and built to stay light on laptops with integrated graphics.
 
-![Snowfall on the default background](docs/images/snow.png)
+![Snowfall: animated preview](docs/images/store/preview.gif)
 
 ## Features
 
@@ -16,7 +16,13 @@ Your wallpaper image with gently falling snow, drawn on the GPU and built to sta
   - Frame rate cap: 30 fps by default, or 60, or match the display.
   - The animation **stops completely** while a maximized or fullscreen window covers the screen. Measured on an Intel UHD 620: plasmashell then uses 0.1 % CPU, the same as a plain image wallpaper.
 
+| Heavy snow with strong wind | Big, close flakes with deep depth |
+|---|---|
+| ![Heavy snow](docs/images/store/storm.png) | ![Big flakes](docs/images/store/bigflakes.png) |
+
 ![Settings page](docs/images/settings.png)
+
+*Screenshots use a CC0 demo background ([docs/images/demo-background.svg](docs/images/demo-background.svg)); regenerate them with `scripts/make-store-assets.sh`.*
 
 ## Install
 
@@ -47,6 +53,7 @@ If `qsb` (package `qt6-shadertools`) is installed, the shaders are rebuilt. Othe
 | Render test (as in CI) | `scripts/smoke-test.sh` |
 | Measure GPU/CPU (Intel) | `scripts/measure.sh 10 qml6 dev/harness.qml -- fps=30` |
 | Build the release archive | `scripts/package.sh [version]` |
+| Regenerate screenshots and preview GIF | `scripts/make-store-assets.sh` |
 
 Design and background:
 - [docs/PLAN.md](docs/PLAN.md): goals, phases and status
@@ -56,4 +63,4 @@ Design and background:
 
 ## License
 
-Code: GPL-2.0-or-later. Snowflake images and the noise texture: CC0-1.0. See [LICENSES/](LICENSES/).
+Code: GPL-2.0-or-later. Snowflake images, the noise texture and the demo background: CC0-1.0. See [LICENSES/](LICENSES/).
