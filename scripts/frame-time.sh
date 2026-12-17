@@ -10,24 +10,27 @@
 # so the script also reports the average clock and "gpu_mcyc" = time x clock, which
 # compares runs even when the clock differs. The logging costs CPU, so measure CPU %
 # with scripts/measure.sh instead.
+#
+# On NVIDIA, Qt logs GPU frame times only with its Vulkan backend (with OpenGL the
+# log has none), so the script uses Vulkan there unless QSG_RHI_BACKEND is set.
 set -eu
 secs=$1; shift
-gt=$(ls -d /sys/class/drm/card*/gt/gt0 2>/dev/null | head -1)
+. "$(dirname "$0")/gpu-sample.sh"
 log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+trap 'rm -f "$log" "$GPU_SAMPLES"; [ -z "$GPU_SAMPLER_PID" ] || kill "$GPU_SAMPLER_PID" 2>/dev/null' EXIT
+if [ "$GPU_KIND" = nvidia ] && [ -z "${QSG_RHI_BACKEND:-}" ]; then
+    export QSG_RHI_BACKEND=vulkan
+fi
 
 QT_FORCE_STDERR_LOGGING=1 QSG_RHI_PROFILE=1 QSG_RENDER_TIMING=1 "$@" >"$log" 2>&1 &
 pid=$!
 sleep 2   # warm-up
 skip=$(grep -c "GPU frame time" "$log" || true)
-fsum=0; n=0
-end=$(( $(date +%s%3N) + secs * 1000 ))
-while [ "$(date +%s%3N)" -lt "$end" ]; do
-    if [ -n "$gt" ]; then fsum=$((fsum + $(cat "$gt/rps_act_freq_mhz"))); n=$((n + 1)); fi
-    sleep 0.1
-done
+gpu_sample_start
+sleep "$secs"
+gpu_sample_stop
 kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null || true
-freq=$([ "$n" -gt 0 ] && echo $((fsum / n)) || echo 0)
+freq=$GPU_FREQ
 
 grep -o "GPU frame time was [0-9.]*" "$log" | tail -n +"$((skip + 1))" | awk '{print $5}' | sort -n |
 awk -v f="$freq" -v s="$secs" '

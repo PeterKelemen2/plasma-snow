@@ -20,6 +20,10 @@ All tools need no root.
 - **`scripts/frame-time.sh SECONDS cmd…`: GPU time per frame (the main metric).** Qt measures every frame with GPU timestamp queries (`QSG_RHI_PROFILE=1`) and logs it (`QSG_RENDER_TIMING=1`). The script reports the median (p50) over the run, the average GPU clock, and `Mcycles` = p50 × clock, which stays comparable when the clock changes. It is precise (round-to-round spread ≈ 1 %), so small shader changes show up. The logging costs CPU, so CPU is measured separately.
 - **`scripts/measure.sh SECONDS cmd…`: GPU busy %, GPU clock, process CPU %.** GPU busy is 100 % − RC6 (deep idle) residency. It is **not linear in load**: the GPU stays out of RC6 for a while after every frame, so it mostly counts wake-ups (frames per second, ours and the compositor's), not work. The GPU clock floor is 300 MHz (RPn); it only rises when the GPU needs throughput, so at 30 fps it stays at the floor and hides differences.
 - **`scripts/bench.sh [-r ROUNDS] [-s SECONDS] harness.qml…`** runs the standard configurations below with both scripts, interleaving the harness copies (A, B, A, B, …), and prints median [min–max]. To compare with a release: `git worktree add /tmp/snow-vX vX` and pass `/tmp/snow-vX/dev/harness.qml dev/harness.qml`.
+- **NVIDIA (proprietary driver)**: the same scripts work. `scripts/gpu-sample.sh` reads the clock and utilization from `nvidia-smi` instead of the i915 sysfs. Qt logs GPU frame times on NVIDIA only with its **Vulkan** backend, so `frame-time.sh` sets `QSG_RHI_BACKEND=vulkan` there (unless it is already set). Differences from Intel:
+  - Compare **GPU ms**, not Mcycles. The GPU boosts for each frame faster than `nvidia-smi` samples the clock, so the average clock (and Mcycles) varies between runs while the frame time doesn't (p50 spread ≈ 0.5 % between rounds on a GTX 1070).
+  - `gpu_busy` is the `nvidia-smi` utilization (share of time the GPU ran any work), not RC6 residency; it doesn't compare with the Intel numbers.
+  - A desktop GPU is ≈ 10–20× faster, so the times are small (0.3 ms at 1080p). Use `fullscreen=1` on a large screen for the clearest numbers.
 - **`INTEL_DEBUG=fs MESA_SHADER_CACHE_DISABLE=true qml6 dev/harness.qml`** prints the compiled shader (instruction count, SIMD width, spills); useful to see what the compiler made of a change.
 - Each configuration: 2 s warm-up, then 8 s, 3 rounds. Tables show median [min–max].
 
@@ -111,9 +115,23 @@ Wallpaper active on the real desktop (1366×768, default settings, user's backgr
 
 GPU frame times can't be taken inside plasmashell without restarting it with the profiling variables, so they were not measured there.
 
-### 3.5 Not measured
+### 3.5 GTX 1070: v0.2.0 vs dev (air flow, flutter, tumble)
 
-- Other GPUs / drivers (AMD, NVIDIA, ARM). The changes trade texture lookups for a few ALU instructions; that should help or be neutral elsewhere, but was not checked.
+NVIDIA GeForce GTX 1070, proprietary driver, Qt Vulkan backend, 2 screens at 1920×1080, the wallpaper itself running on both (so `gpu_busy` includes it). `scripts/bench.sh -r 2 -s 5`, 2026-12-17. GPU ms per frame, median of 2 rounds (spread ≤ 0.01 ms).
+
+| Config | v0.2.0 | dev | Δ |
+|---|---|---|---|
+| redraw control | 0.09 | 0.09 | – |
+| default, 30 fps | 0.15 | 0.17 | +0.02 |
+| heavy | 0.20 | 0.24 | +0.04 |
+| image | 0.17 | 0.19 | +0.02 |
+| fullscreen 1920×1080 | 0.31 | 0.37 | +0.06 (+19 %) |
+
+Snow alone (minus the redraw control) costs ≈ 30 % more, from the two extra `vec4` sines per pixel. That is still about 1 % of a 30 fps frame. Not yet measured on the UHD 620.
+
+### 3.6 Not measured
+
+- Other GPUs / drivers (AMD, ARM; NVIDIA only for dev, §3.5). The changes trade texture lookups for a few ALU instructions; that should help or be neutral elsewhere, but was not checked.
 - Larger screens (1080p, 1440p, 4K). The cost is per pixel, so expect ≈ GPU ms × (pixels / 0.92 Mpx) at the same clock; `fullscreen=1` (1.05 Mpx) scaled as expected (2.09 vs 1.78 ms).
 - Power draw in watts (no RAPL access without root).
 - Qt 6.6 / 6.8 locally (CI renders with Qt 6.6.3 and 6.8.3 under llvmpipe).
