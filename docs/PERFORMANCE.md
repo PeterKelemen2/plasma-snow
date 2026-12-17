@@ -144,10 +144,32 @@ The laptop of §1, `scripts/bench.sh -r 3 -s 8` with 5 configurations, 2026-12-1
 - Replacing `sin` by a parabola (5–6 plain ALU instructions) was slower: on this GPU one `math.sin` costs less than the instructions that replace it. Total instruction count is what matters, not the extended-math unit.
 - One field for all layers (2 scalar sines instead of 2 `vec4`) halved the extra cost. Most of what is left (+0.39 ms at default) is the per-flake flutter and tumble code.
 
-### 3.7 Not measured
+### 3.7 UHD 620: flakes as geometry
+
+The laptop of §1, `scripts/bench.sh -r 3 -s 6`, 2026-12-17, interleaved with the previous dev version (one shared air-flow field, §3.6). Median of 3 rounds; GPU ms spread ≤ 0.01 ms, all at 300 MHz except where noted.
+
+The snow is no longer a full-screen procedural shader: a background-only pass, then all flakes as quads in one draw call (ARCHITECTURE §3). The fragment work is now one atlas lookup per pixel *covered by a flake*, instead of 4 layers of cell lookups for every pixel.
+
+| Config | GPU ms: before | GPU ms: after | | CPU % before | CPU % after |
+|---|---|---|---|---|---|
+| default, 20 fps | 2.16 | **0.71** | 3.0× | 4.6 | 4.6 |
+| **default, 30 fps** | **2.16** | **0.72** | **3.0×** | 6.6 | 6.8 |
+| default, 60 fps | 2.13 (307 MHz) | 0.73 (302 MHz) | 2.9× | 9.8 | 10.0 |
+| heavy (`density=600 size=32`) | 3.88 | **0.92** | 4.2× | 6.6 | 6.8 |
+| maximum (`density=1000 size=64`) | 6.16 (309 MHz) | **1.93** | 3.2× | 6.6 | 7.0 |
+| image | 2.70 | **0.75** | 3.6× | 6.6 | 7.0 |
+| fullscreen 1366×768 | 2.55 | **0.88** | 2.9× | 6.8 | 7.1 |
+
+- The whole frame at default settings (0.72 ms) now costs less than the old version's redraw-only control (0.75 ms, the procedural shader exiting early at density 0). The snow itself went from ≈ 1.4 ms to ≈ 0.05–0.1 ms; what is left is the full-screen background pass that Qt Quick redraws every frame.
+- Cost now grows with the number of flake *pixels*, not with the screen size: fullscreen and image scale only with the background pass.
+- GPU busy % at 30 fps: 37.2 → 34.5 (idle 1.4). As in §3.3, most of it is the GPU waking up for every frame, which only fewer frames can reduce.
+- CPU: +0.2 points (a second `ShaderEffect` item). A first version with one `ShaderEffect` per layer (4 draws, 16 binding updates per tick) cost 8.0 % CPU at 30 fps (vs 6.6 %) for the same GPU time, so all layers share one mesh and one draw.
+- Limit: `GridMesh` uses 16-bit indices, so at most 8192 flakes (2048 per layer). That caps the density only on a 4K screen above ≈ 920 flakes/Mpx.
+
+### 3.8 Not measured
 
 - Other GPUs / drivers (AMD, ARM; NVIDIA only for dev, §3.5). The changes trade texture lookups for a few ALU instructions; that should help or be neutral elsewhere, but was not checked.
-- Larger screens (1080p, 1440p, 4K). The cost is per pixel, so expect ≈ GPU ms × (pixels / 0.92 Mpx) at the same clock; `fullscreen=1` (1.05 Mpx) scaled as expected (2.09 vs 1.78 ms).
+- Larger screens (1080p, 1440p, 4K). Since §3.7 only the background pass is per screen pixel; the snow scales with flake count × flake size.
 - Power draw in watts (no RAPL access without root).
 - Qt 6.6 / 6.8 locally (CI renders with Qt 6.6.3 and 6.8.3 under llvmpipe).
 

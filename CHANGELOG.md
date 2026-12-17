@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Performance
+- The snow is drawn as one quad per flake instead of a shader that checked every pixel of the screen. A frame now costs about a third of the GPU time: 0.72 ms instead of 2.16 ms on an Intel UHD 620 at 1280×720, 30 fps (heavy snow: 0.92 instead of 3.88 ms). The snow itself is now almost free; nearly all that is left is drawing the background. Figures: docs/PERFORMANCE.md §3.7.
+- On a 4K screen, density is capped at about 920 flakes per megapixel (8192 flakes in all).
+
 ### Changed
 - More natural snowfall motion:
   - Flakes now move with the air around them. Neighbouring flakes drift, curve, slow down and speed up together, instead of each falling in a straight line. The Gust setting also makes this air movement stronger.

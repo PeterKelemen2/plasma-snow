@@ -28,12 +28,12 @@ The plugin is a **KPackage** of type `Plasma/Wallpaper`. It is the `package/` fo
 
 ## 2. Shaders (`.qsb`)
 
-- The sources are in `shaders/*.frag` (GLSL 440). `scripts/build-shaders.sh` runs:
+- The sources are in `shaders/*.frag` and `shaders/*.vert` (GLSL 440). `scripts/build-shaders.sh` runs, for each:
   ```sh
-  qsb --qsbversion 65 --glsl "300 es,150,330" -o package/contents/shaders/snow.frag.qsb shaders/snow.frag
+  qsb --qsbversion 65 --glsl "300 es,150,330" -o package/contents/shaders/flake.vert.qsb shaders/flake.vert
   ```
   - `--qsbversion 65` writes the **Qt 6.5 file format** (`QSB_VERSION: 8`). Without it, a newer `qsb` writes a format that older Qt can't load (Qt 6.12 writes version 9). Every Qt ≥ 6.5 reads version 8, so one build covers our whole range (Qt 6.6+).
-  - SPIR-V (for Vulkan) is always included. GLSL 100 es/120 are left out on purpose: the shader needs `texelFetch`, `textureLod` and integer ops. HLSL/MSL aren't needed on Linux.
+  - SPIR-V (for Vulkan) is always included. GLSL 100 es/120 are left out on purpose: the vertex shader needs integer ops (the hash). HLSL/MSL aren't needed on Linux.
 - The `.qsb` files are **committed**, and release archives ship exactly those files.
 - `build-shaders.sh` also writes `package/contents/shaders/SOURCES.sha256`, a hash of the shader sources and of `build-shaders.sh` itself. CI recomputes it, so a shader edit without a rebuild fails CI.
 - Without `qsb` installed (no `qt6-shadertools`), `build-shaders.sh` keeps the committed files, so `install.sh` still works.

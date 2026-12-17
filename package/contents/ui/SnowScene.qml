@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Background image + snowfall, drawn by one full-screen ShaderEffect.
+// Background image + snowfall: one full-screen ShaderEffect for the background,
+// then one ShaderEffect per depth layer that draws the flakes as quads (far to near).
 // Has no Plasma imports, so it runs in dev/harness.qml as well as in main.qml.
 
 import QtQuick
@@ -31,7 +32,6 @@ Item {
 
     // ---- derived per-layer values ----
     readonly property int layers: 4
-    readonly property real period: 256  // must match PERIOD in snow.frag
 
     function depthK(i) {
         if (!depthEnabled)
@@ -42,21 +42,31 @@ Item {
     readonly property real swayPx: sway / 100.0 * flakeSize
     readonly property var layerK: [depthK(0), depthK(1), depthK(2), depthK(3)]
     readonly property var layerFlake: layerK.map(k => flakeSize * k)
-    readonly property var layerCell: layerK.map(k =>
-        Math.ceil(flakeSize * k * (1.0 + sizeVariation / 200.0) + 2.0 * swayPx * k + 4.0))
-    readonly property var layerOcc: layerCell.map(c =>
-        Math.min(1.0, density / 1e6 / layers * c * c))
     readonly property var layerAlpha: [0, 1, 2, 3].map(i =>
         flakeOpacity / 100.0 * (depthEnabled ? 0.45 + 0.55 * i / (layers - 1) : 1.0))
 
-    // Columns fall at one of 11 speeds, 0.75 ... 1.25 (chosen in the shader). They are
-    // multiples of 1/speedPeriod, so the fall offset can be wrapped to speedPeriod.
+    // Flakes fall at one of 11 speeds, 0.75 ... 1.25 (chosen in the shader). They are
+    // multiples of 1/speedPeriod, so the fall offset can be wrapped to speedPeriod spans.
     readonly property real speedPeriod: 20
     readonly property real fallPxPerSec: 20 + speed * 2.8
     readonly property real windPxPerSec: wind * 2.0
     readonly property real gustPxPerSec: gust / 100.0 * 120.0
     // Air-flow displacement at near depth: some eddies even in calm air, more when gusty.
     readonly property real flowPx: 8 + gust * 0.5
+
+    // Flakes wrap around a span larger than the item by a margin on each side, so
+    // they leave the screen completely before they come back on the other side.
+    readonly property real margin: Math.ceil(0.75 * flakeSize * (1.0 + sizeVariation / 200.0)
+                                             + swayPx + flowPx + 2.0)
+    readonly property real spanW: Math.max(1, width) + 2 * margin
+    readonly property real spanH: Math.max(1, height) + 2 * margin
+    // Flakes per layer: density is per megapixel of screen, shared by the layers.
+    // GridMesh indexes its vertices with 16 bits, so one mesh holds at most 65536
+    // vertices = 8192 flakes (8 vertices each) = 2048 per layer. Only a 4K screen at
+    // a density above ≈ 920 reaches that; there the density is capped.
+    readonly property int maxLayerCount: 2048
+    readonly property int layerCount: Math.min(maxLayerCount,
+                                               Math.round(density / 1e6 / layers * spanW * spanH))
 
     // Flake texture size (one atlas tile): power of two ≥ 2× the largest flake,
     // clamped to 32..256
@@ -77,11 +87,6 @@ Item {
         source: Qt.resolvedUrl("../images/flakes.svg")
         sourceSize: Qt.size(4 * root.flakeTexSize, root.flakeTexSize)
         mipmap: true; smooth: true
-    }
-    Image {
-        id: noise; visible: false
-        source: Qt.resolvedUrl("../images/noise.png")
-        smooth: false
     }
     Image {
         id: bg; visible: false
@@ -122,40 +127,14 @@ Item {
         }
     }
 
-    // ---- the effect ----
+    // ---- the background ----
     ShaderEffect {
-        id: fx
+        id: bgFx
         anchors.fill: parent
         blending: false
-        fragmentShader: Qt.resolvedUrl("../shaders/snow.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("../shaders/background.frag.qsb")
 
         property vector2d uResolution: Qt.vector2d(width, height)
-        property real uTime: 0
-
-        property vector4d uCell: root.v4(root.layerCell)
-        property vector4d uScale: root.v4(root.layerCell.map(c => 1.0 / (c * root.period)))
-        property vector4d uFlake: root.v4(root.layerFlake)
-        property vector4d uOccupancy: root.v4(root.layerOcc)
-        property vector4d uAlpha: root.v4(root.layerAlpha)
-        property vector4d uWind     // set by advance()
-        property vector4d uFall
-        property vector4d uFlowAmp: root.v4(root.layerK.map(k => root.flowPx * k))
-        property vector2d uFlowPh   // set by advance()
-
-        property real uSizeVar: root.sizeVariation / 100.0
-        property real uSwayPx: root.swayPx
-        property real uSpin: root.spin ? 1 : 0
-        // count of enabled shapes, then their atlas tiles (the list padded with the last one)
-        property vector4d uShapes: {
-            const on = [0, 1, 2].filter(s => root.shapes & (1 << s));
-            if (on.length === 0)
-                on.push(0);
-            return Qt.vector4d(on.length, on[0], on[Math.min(1, on.length - 1)], on[on.length - 1]);
-        }
-        property real uFlakeLod: Math.log2(root.flakeTexSize)
-        property vector4d uTint: Qt.vector4d(root.tint.r * root.tint.a, root.tint.g * root.tint.a,
-                                             root.tint.b * root.tint.a, root.tint.a)
-
         property vector4d uBgColor: Qt.vector4d(root.backgroundColor.r, root.backgroundColor.g,
                                                 root.backgroundColor.b, 1)
         property real uHasImage: bg.status === Image.Ready ? 1 : 0
@@ -173,10 +152,46 @@ Item {
             }
             return Qt.vector4d((W - iw * s) / 2, (H - ih * s) / 2, iw * s, ih * s);
         }
+        property variant bgImage: bg
+    }
+
+    // ---- the snow: all layers in one draw, far to near ----
+    ShaderEffect {
+        id: fx
+        anchors.fill: parent
+        visible: root.layerCount > 0
+        blending: true
+        vertexShader: Qt.resolvedUrl("../shaders/flake.vert.qsb")
+        fragmentShader: Qt.resolvedUrl("../shaders/flake.frag.qsb")
+        mesh: GridMesh { resolution: Qt.size(fx.uCols, 1) }
+
+        property real uCount: Math.max(1, root.layerCount)
+        property real uCols: 4 * root.layers * uCount - 1
+
+        property vector4d uFlake: root.v4(root.layerFlake)
+        property vector4d uSwayA: root.v4(root.layerK.map(k => root.swayPx * k))
+        property vector4d uAlpha: root.v4(root.layerAlpha)
+        property vector4d uWind     // set by advance()
+        property vector4d uFall
+        property vector4d uFlowAmp: root.v4(root.layerK.map(k => root.flowPx * k))
+        property vector2d uFlowPh   // set by advance()
+        property real uTime: 0
+
+        property vector2d uSpan: Qt.vector2d(root.spanW, root.spanH)
+        property real uMargin: root.margin
+        property real uSizeVar: root.sizeVariation / 100.0
+        property real uSpin: root.spin ? 1 : 0
+        // count of enabled shapes, then their atlas tiles (the list padded with the last one)
+        property vector4d uShapes: {
+            const on = [0, 1, 2].filter(s => root.shapes & (1 << s));
+            if (on.length === 0)
+                on.push(0);
+            return Qt.vector4d(on.length, on[0], on[Math.min(1, on.length - 1)], on[on.length - 1]);
+        }
+        property vector4d uTint: Qt.vector4d(root.tint.r * root.tint.a, root.tint.g * root.tint.a,
+                                             root.tint.b * root.tint.a, root.tint.a)
 
         property variant flakeTex: flakeAtlas
-        property variant bgImage: bg
-        property variant noiseTex: noise
     }
 
     // ---- clock ----
@@ -200,17 +215,13 @@ Item {
         advance(dt);
     }
 
-    // Offsets for the shader, in noise-texture units (1.0 = one pattern period of
-    // a layer): wind wrapped to [0, 1), fall wrapped to [0, speedPeriod).
-    // Layer i is also shifted by 61 * i whole columns, so the layers read different
-    // texel columns of the noise texture.
+    // Offsets for the shader, in spans (1.0 = the wrap span of the layer's axis):
+    // wind wrapped to [0, 1), fall wrapped to [0, speedPeriod).
     function windU(i) {
-        const p = layerCell[i] * period;
-        return wrap(_wind * layerK[i] / p - 61 * i / period, 1.0);
+        return wrap(_wind * layerK[i] / spanW, 1.0);
     }
     function fallU(i) {
-        const p = layerCell[i] * period;
-        return wrap(_fall * layerK[i], p * speedPeriod) / p;
+        return wrap(_fall * layerK[i], spanH * speedPeriod) / spanH;
     }
 
     // Air-flow phases (rad). The field moves along with the near layer's wind: its

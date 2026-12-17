@@ -49,7 +49,7 @@ If `qsb` (package `qt6-shadertools`) is installed, the shaders are rebuilt. Othe
 | Task | Command |
 |------|---------|
 | Run the scene without Plasma | `qml6 dev/harness.qml -- image=/path.png fps=30 density=150` |
-| Rebuild shaders after editing `shaders/snow.frag` | `scripts/build-shaders.sh` |
+| Rebuild shaders after editing `shaders/*` | `scripts/build-shaders.sh` |
 | Render test (as in CI) | `scripts/smoke-test.sh` |
 | Measure GPU/CPU (Intel) | `scripts/measure.sh 10 qml6 dev/harness.qml -- fps=30` |
 | Build the release archive | `scripts/package.sh [version]` |
@@ -63,4 +63,4 @@ Design and background:
 
 ## License
 
-Code: GPL-2.0-or-later. Snowflake images, the noise texture and the demo background: CC0-1.0. See [LICENSES/](LICENSES/).
+Code: GPL-2.0-or-later. Snowflake images and the demo background: CC0-1.0. See [LICENSES/](LICENSES/).
