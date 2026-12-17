@@ -64,25 +64,31 @@ Qt 6 has no pure-QML way to draw N independently moving textured quads with GPU-
 - Each layer is a grid of square **cells** of size `cell[i]`. The grid scrolls down (fall) and sideways (wind). Each cell holds **at most one** flake.
 - `cell[i] = ceil(flake[i] · (1 + sizeVar/2) + 2 · sway[i] + 4)`. A flake plus its whole sway range always fits inside its cell, so each pixel only has to check **its own cell** in each layer.
 - `occupancy[i] = min(1, density / 1e6 / LAYERS · cell[i]²)`. This is the chance that a cell holds a flake, so `density` (flakes per megapixel) stays correct whatever the flake size.
-- Columns: each column gets a random value that picks one of **4 speed classes** (0.85…1.15× = 17/20…23/20) and a random vertical phase. Neighbouring columns fall at slightly different speeds, which hides the grid.
+- Columns: each column gets a random value that picks one of **11 speed classes** (0.75…1.25× = 15/20…25/20) and a random vertical phase. Neighbouring columns fall at different speeds, which hides the grid.
+- **Air flow**: before the cell lookup, the pixel position of each layer is moved by a smooth displacement field: `dx = A·sin(a1 + 0.9·sin(a2))`, `dy = 0.7·A·sin(a2)`, where `a1`, `a2` are linear in `px / depthK` plus a phase. Flakes that are close together drift, meander, slow down and speed up together, as in real air. The wavelengths are 1500–3000 px (near depth), so a flake is sheared by only a few percent. `A = (8 + 0.5·gust) · depthK` px. The CPU moves the phases so that the field travels with the wind and changes slowly in time.
+- **Flutter**: inside its cell, each flake swings on a pendulum arc (falling-leaf motion). `x = sway·(0.85 sin θ + 0.15 sin 3θ)`, `y = 0.3·sway·cos 2θ` (it rises at the ends of the swing), and it tilts with the swing. Periods are 2.3–6.4 s.
+- **Tumble** (with rotation on): the flake also turns about an axis in the screen plane, so after rotation its y axis is scaled by `0.45 + 0.55·|cos φ|`.
 - Depth: `depthK[i]` goes from `1 − 0.7·spread` (far) to `1` (near). It scales flake size, fall speed, wind drift and sway. Layer alpha goes from 0.45 to 1.
 
 ### 3.3 Per-pixel work
 Grid positions are kept in **noise-texture units**: 1.0 = `PERIOD` cells of a layer, so `fract(position)` is directly the texture coordinate of the cell's noise texel (nearest filtering), and `fract(position · 256)` is the position inside the cell.
 ```
 for all 4 layers at once (vec4, no loop):
-  u      = fract(px.x · scale[i] − wind[i])          scale = 1 / (cell · 256)
+  f      = px + flow[i](px)                          2 sines per layer, see 3.2
+  u      = fract(f.x · scale[i] − wind[i])           scale = 1 / (cell · 256)
   colRnd = fract(sin(floor(u · 256) + 256i) · 43758.5453)   → speed class, column phase
-  speed  = 0.85 + 0.1 · floor(4 · colRnd)
-  v      = fract(px.y · scale[i] + colRnd − fall[i] · speed)
+  speed  = 0.75 + 0.05 · floor(11 · colRnd)
+  v      = fract(f.y · scale[i] + colRnd − fall[i] · speed)
   h[i]   = noise(u, v)                               → occupancy, size, jitter x
 if no h[i].x < occupancy[i]: done                    ← most pixels stop here
 for each occupied layer, far → near:
   h2     = noise(u + 128/256, v + 101/256)          → jitter y, sway freq/phase
-  local  = position in cell − jitter − sway(uTime)
+  local  = position in cell − jitter − flutter(uTime)
   if |local| ≥ size/2: next layer                   ← shapes lie inside this circle
   h3     = noise(u + 64/256, v + 37/256)            → angle, spin, shape
-  uv     = rotate(local, angle) / size + 0.5
+  q      = rotate(local, angle + tilt) / size;  q.y /= tumble squash
+  if |q.y| ≥ 0.5: next layer                         ← stays inside its atlas tile
+  uv     = q + 0.5
   sample the shape's tile of the flake atlas (textureLod, explicit LOD), blend "over"
 ```
 - The shader is bound by **texture lookups and instruction count**, not by the number of flakes (PERFORMANCE.md). So the 4 layers' lookups are issued together (they don't depend on each other), and everything that is the same for all pixels (`scale`, the enabled-shape table, `log2` of the texture size, the per-layer column shift) is computed on the CPU.
@@ -96,8 +102,9 @@ for each occupied layer, far → near:
 
 ### 3.5 Numerical stability
 - The fall and wind distances keep growing forever. They are accumulated in **JS doubles**, converted to texture units and wrapped per layer before upload, so the shader only gets small floats: wind to [0, 1), fall to [0, 20). The speed classes are multiples of 1/20, so `fall · speed` only jumps by whole periods when the fall offset wraps.
-- Sway and spin frequencies are whole multiples of `2π / 64 s`, so `uTime` wraps every 64 s with no visible jump.
-- Changing the speed or wind changes only the *rate* of accumulation, so flakes never jump. Changing the size, sway or depth changes the cell sizes, so the pattern re-shuffles once. That is acceptable for a settings change.
+- Flutter, spin and tumble frequencies are whole multiples of `2π / 64 s`, so `uTime` wraps every 64 s with no visible jump.
+- The air-flow phases are accumulated in JS doubles and wrapped to [0, 2π) before upload.
+- Changing the speed or wind changes only the *rate* of accumulation, so flakes never jump. Changing the size, sway or depth changes the cell sizes, so the pattern re-shuffles once. Changing gust changes the air-flow amplitude, so flakes shift sideways a little. That is acceptable for a settings change.
 
 ---
 

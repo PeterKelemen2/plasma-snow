@@ -49,12 +49,14 @@ Item {
     readonly property var layerAlpha: [0, 1, 2, 3].map(i =>
         flakeOpacity / 100.0 * (depthEnabled ? 0.45 + 0.55 * i / (layers - 1) : 1.0))
 
-    // Columns fall at one of 4 speeds, 0.85 ... 1.15 (chosen in the shader). They are
+    // Columns fall at one of 11 speeds, 0.75 ... 1.25 (chosen in the shader). They are
     // multiples of 1/speedPeriod, so the fall offset can be wrapped to speedPeriod.
     readonly property real speedPeriod: 20
     readonly property real fallPxPerSec: 20 + speed * 2.8
     readonly property real windPxPerSec: wind * 2.0
     readonly property real gustPxPerSec: gust / 100.0 * 120.0
+    // Air-flow displacement at near depth: some eddies even in calm air, more when gusty.
+    readonly property real flowPx: 8 + gust * 0.5
 
     // Flake texture size (one atlas tile): power of two ≥ 2× the largest flake,
     // clamped to 32..256
@@ -137,6 +139,10 @@ Item {
         property vector4d uAlpha: root.v4(root.layerAlpha)
         property vector4d uWind     // set by advance()
         property vector4d uFall
+        property vector4d uFlowAmp: root.v4(root.layerK.map(k => root.flowPx * k))
+        property vector4d uFlowInvK: root.v4(root.layerK.map(k => 1.0 / k))
+        property vector4d uFlowPh1  // set by advance()
+        property vector4d uFlowPh2
 
         property real uSizeVar: root.sizeVariation / 100.0
         property real uSwayPx: root.swayPx
@@ -209,6 +215,15 @@ Item {
         return wrap(_fall * layerK[i], p * speedPeriod) / p;
     }
 
+    // Air-flow phases (rad). The field moves along with the wind: its waves have
+    // x wave numbers 0.0011 and 0.0029 / k px⁻¹ in the shader, and layer i drifts
+    // by _wind · k px, so the phase shift is the same for every layer. On top of
+    // that the field changes slowly in time. Layers get different fixed offsets so
+    // they don't move in step when depth is off.
+    function flowPh(kx, w, i) {
+        return wrap(-kx * _wind + w * _time + 2.39 * i, 2 * Math.PI);
+    }
+
     // Move the snow forward by dt seconds and upload the uniforms.
     // The clock calls this through tick(); dev/harness.qml calls it directly
     // to record frame-exact animations.
@@ -219,6 +234,10 @@ Item {
 
         fx.uWind = Qt.vector4d(windU(0), windU(1), windU(2), windU(3));
         fx.uFall = Qt.vector4d(fallU(0), fallU(1), fallU(2), fallU(3));
+        fx.uFlowPh1 = Qt.vector4d(flowPh(0.0011, 0.31, 0), flowPh(0.0011, 0.31, 1),
+                                  flowPh(0.0011, 0.31, 2), flowPh(0.0011, 0.31, 3));
+        fx.uFlowPh2 = Qt.vector4d(flowPh(0.0029, -0.23, 0), flowPh(0.0029, -0.23, 1),
+                                  flowPh(0.0029, -0.23, 2), flowPh(0.0029, -0.23, 3));
         fx.uTime = wrap(_time, 64.0);
     }
 

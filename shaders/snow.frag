@@ -6,8 +6,18 @@
 // grid of square cells that scrolls down (fall) and sideways (wind). Each cell holds
 // at most one flake. A noise lookup at the (wrapped) cell coordinates decides whether the
 // cell is occupied, and gives the flake's position jitter, size, shape, sway and spin.
-// Columns belong to one of 4 speed classes, so neighbouring columns fall at slightly
-// different speeds.
+// Columns belong to one of 11 speed classes, so neighbouring columns fall at different
+// speeds.
+//
+// Motion, from large to small scale:
+//  - air flow: a smooth, slowly changing displacement field (two coupled sine waves per
+//    layer) moves the lookup position. Neighbouring flakes drift, meander, slow down
+//    and speed up together, as in real air, instead of each flake moving on its own.
+//    The field moves along with the wind, and its scale follows the layer's depth.
+//  - flutter: each flake swings on a pendulum arc (falling-leaf motion): sideways,
+//    rising a little at the ends of the swing, and tilting with it.
+//  - tumble: with spin on, flakes also turn about an axis in the screen plane, so
+//    they look narrower and wider over time.
 //
 // Cost: this shader runs for every pixel of every frame, and on an iGPU it is bound by
 // instruction count and texture latency, not by the number of flakes. So:
@@ -43,6 +53,10 @@ layout(std140, binding = 0) uniform buf {
                           // (includes a fixed shift of 61 columns per layer)
     vec4 uFall;           // vertical offset of a speed-1.0 column in texture units,
                           // wrapped to [0, SPEED_PERIOD)
+    vec4 uFlowAmp;        // air-flow displacement amplitude in px
+    vec4 uFlowInvK;       // 1 / depth factor: far layers see a smaller-scale flow
+    vec4 uFlowPh1;        // air-flow wave phases (rad, wrapped on the CPU)
+    vec4 uFlowPh2;
 
     float uSizeVar;       // 0..1
     float uSwayPx;        // sway amplitude in px at near depth (scaled by layer)
@@ -111,7 +125,15 @@ vec3 drawFlake(vec3 col, int i, vec2 c, vec3 h)
 
     vec2 local = (fract(c * PERIOD) - 0.5) * cell;
     local -= (vec2(h.z, h2.x) - 0.5) * slack;
-    local.x -= swayA * sin(uTime * BASE_FREQ * floor(mix(6.0, 15.0, h2.y)) + h2.z * TAU);
+
+    // Flutter: a pendulum arc. Sideways swing (with a little 3rd harmonic, so it is not
+    // a pure sine), and the flake rises at the ends of the swing: cos(2θ) = 1 - 2 sin²θ.
+    // |x| <= swayA and |y| <= 0.3 swayA, so the flake stays inside its cell.
+    float th = uTime * BASE_FREQ * floor(mix(10.0, 28.0, h2.y)) + h2.z * TAU;
+    float sth = sin(th), cth = cos(th);
+    float s3 = sth * (3.0 - 4.0 * sth * sth);                    // sin(3θ)
+    local.x -= swayA * (0.85 * sth + 0.15 * s3);
+    local.y -= swayA * 0.3 * (1.0 - 2.0 * sth * sth);
 
     // The flake shapes lie inside the circle inscribed in their square, so the rest
     // of the cell is transparent: skip it before the rotation and the 3rd lookup.
@@ -119,9 +141,20 @@ vec3 drawFlake(vec3 col, int i, vec2 c, vec3 h)
         return col;
 
     vec3 h3 = rnd(fract(c + vec2(64.0, 37.0) / PERIOD));    // angle, spin, shape
-    float ang = h3.x * TAU + uSpin * uTime * BASE_FREQ * floor(mix(-6.0, 7.0, h3.y));
+    // Spin, plus a tilt that follows the swing (the flake leans into its motion).
+    float ang = h3.x * TAU + uSpin * uTime * BASE_FREQ * floor(mix(-6.0, 7.0, h3.y))
+              + 0.35 * cth * min(swayA / max(size, 1.0), 1.0);
     float cs = cos(ang), sn = sin(ang);
-    vec2 uv = mat2(cs, sn, -sn, cs) * local / size + 0.5;   // inside the circle, so in [0, 1]
+    vec2 q = mat2(cs, sn, -sn, cs) * local / size;          // inside the circle: |q| < 0.5
+
+    // Tumble: turning about the flake's own x axis makes it look narrower in y.
+    float tr = fract(h3.x * 17.0);
+    float tumble = cos(uTime * BASE_FREQ * floor(mix(3.0, 11.0, tr)) + h3.y * TAU);
+    float squash = mix(1.0, 0.45 + 0.55 * abs(tumble), uSpin);
+    q.y /= squash;
+    if (abs(q.y) >= 0.5)                                    // keep inside the tile
+        return col;
+    vec2 uv = q + 0.5;
 
     // One of the enabled shapes; each is a tile of the atlas.
     float n = floor(h3.z * uShapes.x);
@@ -140,19 +173,28 @@ void main()
         return;
     }
 
+    // Stage 0: air flow. A smooth displacement field per layer (vec4 = 4 layers),
+    // two sine waves where the second one bends the first, so the pattern does not
+    // look regular. Wavelengths are 1500-3000 px at near depth, so a flake is only
+    // sheared by a few percent. The CPU moves the phases with the wind and time.
+    vec4 s2 = sin((px.x * 0.0029 - px.y * 0.0023) * uFlowInvK + uFlowPh2);
+    vec4 s1 = sin((px.y * 0.0031 + px.x * 0.0011) * uFlowInvK + uFlowPh1 + 0.9 * s2);
+    vec4 fx = px.x - uFlowAmp * s1;
+    vec4 fy = px.y - 0.7 * uFlowAmp * s2;
+
     // Stage 1: the column of every layer, and its random value. The texture sampler
     // is the bottleneck here, so the column value comes from a small ALU hash of the
     // (wrapped, whole-number) column index instead of 4 more texture lookups.
     // The CPU shifts each layer's uWind by 61 columns, so the layers use different
     // texel columns.
-    vec4 u = fract(px.x * uScale - uWind);
+    vec4 u = fract(fx * uScale - uWind);
     vec4 colRnd = fract(sin(floor(u * PERIOD) + vec4(0.0, 256.0, 512.0, 768.0)) * 43758.5453);
 
     // Stage 2: the row. Each column has a random phase (colRnd) and falls at one of
-    // 4 speeds, 0.85 ... 1.15 = 17/20 ... 23/20. uFall is wrapped to 20 (texture
+    // 11 speeds, 0.75 ... 1.25 = 15/20 ... 25/20. uFall is wrapped to 20 (texture
     // units), so uFall * speed only jumps by whole multiples of 1 when it wraps.
-    vec4 speed = 0.85 + 0.1 * floor(colRnd * 4.0);
-    vec4 v = fract(px.y * uScale + colRnd - uFall * speed);
+    vec4 speed = 0.75 + 0.05 * floor(colRnd * 11.0);
+    vec4 v = fract(fy * uScale + colRnd - uFall * speed);
 
     // The cell lookups.
     vec3 h0 = rnd(vec2(u.x, v.x));

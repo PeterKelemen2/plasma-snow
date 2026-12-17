@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- More natural snowfall motion:
+  - Flakes now move with the air around them. Neighbouring flakes drift, curve, slow down and speed up together, instead of each falling in a straight line. The Gust setting also makes this air movement stronger.
+  - Each flake swings like a falling leaf. It moves along an arc, rises a little at the ends of each swing and leans into it. Before, it moved straight from side to side.
+  - With rotation on, flakes also tumble, so they look narrower and wider as they turn.
+  - Fall speeds now vary more between flakes (±25 % instead of ±15 %).
+
 ## 0.2.0 — 2026-12-06
 
 ### Performance
