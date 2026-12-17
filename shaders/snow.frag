@@ -13,7 +13,9 @@
 //  - air flow: a smooth, slowly changing displacement field (two coupled sine waves per
 //    layer) moves the lookup position. Neighbouring flakes drift, meander, slow down
 //    and speed up together, as in real air, instead of each flake moving on its own.
-//    The field moves along with the wind, and its scale follows the layer's depth.
+//    One field is shared by all layers (scaled by depth), because the arithmetic per
+//    pixel is what costs: a field per layer took 17 % more GPU time on a UHD 620.
+//    It moves along with the wind.
 //  - flutter: each flake swings on a pendulum arc (falling-leaf motion): sideways,
 //    rising a little at the ends of the swing, and tilting with it.
 //  - tumble: with spin on, flakes also turn about an axis in the screen plane, so
@@ -54,9 +56,7 @@ layout(std140, binding = 0) uniform buf {
     vec4 uFall;           // vertical offset of a speed-1.0 column in texture units,
                           // wrapped to [0, SPEED_PERIOD)
     vec4 uFlowAmp;        // air-flow displacement amplitude in px
-    vec4 uFlowInvK;       // 1 / depth factor: far layers see a smaller-scale flow
-    vec4 uFlowPh1;        // air-flow wave phases (rad, wrapped on the CPU)
-    vec4 uFlowPh2;
+    vec2 uFlowPh;         // air-flow wave phases (rad, wrapped on the CPU)
 
     float uSizeVar;       // 0..1
     float uSwayPx;        // sway amplitude in px at near depth (scaled by layer)
@@ -173,14 +173,14 @@ void main()
         return;
     }
 
-    // Stage 0: air flow. A smooth displacement field per layer (vec4 = 4 layers),
-    // two sine waves where the second one bends the first, so the pattern does not
-    // look regular. Wavelengths are 1500-3000 px at near depth, so a flake is only
-    // sheared by a few percent. The CPU moves the phases with the wind and time.
-    vec4 s2 = sin((px.x * 0.0029 - px.y * 0.0023) * uFlowInvK + uFlowPh2);
-    vec4 s1 = sin((px.y * 0.0031 + px.x * 0.0011) * uFlowInvK + uFlowPh1 + 0.9 * s2);
+    // Stage 0: air flow. One smooth displacement field for all layers (each layer
+    // scales it by its depth): two sine waves where the second one bends the first,
+    // so the pattern does not look regular. Wavelengths are 1500-3000 px, so a flake
+    // is only sheared by a few percent. The CPU moves the phases with the wind and time.
+    float s2 = sin(dot(px, vec2(0.0029, -0.0023)) + uFlowPh.y);
+    float s1 = sin(dot(px, vec2(0.0011, 0.0031)) + uFlowPh.x + 0.9 * s2);
     vec4 fx = px.x - uFlowAmp * s1;
-    vec4 fy = px.y - 0.7 * uFlowAmp * s2;
+    vec4 fy = px.y - (0.7 * s2) * uFlowAmp;
 
     // Stage 1: the column of every layer, and its random value. The texture sampler
     // is the bottleneck here, so the column value comes from a small ALU hash of the

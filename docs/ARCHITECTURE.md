@@ -65,7 +65,7 @@ Qt 6 has no pure-QML way to draw N independently moving textured quads with GPU-
 - `cell[i] = ceil(flake[i] · (1 + sizeVar/2) + 2 · sway[i] + 4)`. A flake plus its whole sway range always fits inside its cell, so each pixel only has to check **its own cell** in each layer.
 - `occupancy[i] = min(1, density / 1e6 / LAYERS · cell[i]²)`. This is the chance that a cell holds a flake, so `density` (flakes per megapixel) stays correct whatever the flake size.
 - Columns: each column gets a random value that picks one of **11 speed classes** (0.75…1.25× = 15/20…25/20) and a random vertical phase. Neighbouring columns fall at different speeds, which hides the grid.
-- **Air flow**: before the cell lookup, the pixel position of each layer is moved by a smooth displacement field: `dx = A·sin(a1 + 0.9·sin(a2))`, `dy = 0.7·A·sin(a2)`, where `a1`, `a2` are linear in `px / depthK` plus a phase. Flakes that are close together drift, meander, slow down and speed up together, as in real air. The wavelengths are 1500–3000 px (near depth), so a flake is sheared by only a few percent. `A = (8 + 0.5·gust) · depthK` px. The CPU moves the phases so that the field travels with the wind and changes slowly in time.
+- **Air flow**: before the cell lookup, the pixel position of each layer is moved by a smooth displacement field: `dx = A·sin(a1 + 0.9·sin(a2))`, `dy = 0.7·A·sin(a2)`, where `a1`, `a2` are linear in `px` plus a phase. All layers share one field, scaled by depth (a field per layer took 17 % more GPU time on the UHD 620). Flakes that are close together drift, meander, slow down and speed up together, as in real air. The wavelengths are 1500–3000 px (near depth), so a flake is sheared by only a few percent. `A = (8 + 0.5·gust) · depthK` px. The CPU moves the phases so that the field travels with the wind and changes slowly in time.
 - **Flutter**: inside its cell, each flake swings on a pendulum arc (falling-leaf motion). `x = sway·(0.85 sin θ + 0.15 sin 3θ)`, `y = 0.3·sway·cos 2θ` (it rises at the ends of the swing), and it tilts with the swing. Periods are 2.3–6.4 s.
 - **Tumble** (with rotation on): the flake also turns about an axis in the screen plane, so after rotation its y axis is scaled by `0.45 + 0.55·|cos φ|`.
 - Depth: `depthK[i]` goes from `1 − 0.7·spread` (far) to `1` (near). It scales flake size, fall speed, wind drift and sway. Layer alpha goes from 0.45 to 1.
@@ -74,7 +74,7 @@ Qt 6 has no pure-QML way to draw N independently moving textured quads with GPU-
 Grid positions are kept in **noise-texture units**: 1.0 = `PERIOD` cells of a layer, so `fract(position)` is directly the texture coordinate of the cell's noise texel (nearest filtering), and `fract(position · 256)` is the position inside the cell.
 ```
 for all 4 layers at once (vec4, no loop):
-  f      = px + flow[i](px)                          2 sines per layer, see 3.2
+  f      = px + depthK[i] · flow(px)                 2 sines, shared by all layers, see 3.2
   u      = fract(f.x · scale[i] − wind[i])           scale = 1 / (cell · 256)
   colRnd = fract(sin(floor(u · 256) + 256i) · 43758.5453)   → speed class, column phase
   speed  = 0.75 + 0.05 · floor(11 · colRnd)

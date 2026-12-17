@@ -140,9 +140,7 @@ Item {
         property vector4d uWind     // set by advance()
         property vector4d uFall
         property vector4d uFlowAmp: root.v4(root.layerK.map(k => root.flowPx * k))
-        property vector4d uFlowInvK: root.v4(root.layerK.map(k => 1.0 / k))
-        property vector4d uFlowPh1  // set by advance()
-        property vector4d uFlowPh2
+        property vector2d uFlowPh   // set by advance()
 
         property real uSizeVar: root.sizeVariation / 100.0
         property real uSwayPx: root.swayPx
@@ -215,13 +213,11 @@ Item {
         return wrap(_fall * layerK[i], p * speedPeriod) / p;
     }
 
-    // Air-flow phases (rad). The field moves along with the wind: its waves have
-    // x wave numbers 0.0011 and 0.0029 / k px⁻¹ in the shader, and layer i drifts
-    // by _wind · k px, so the phase shift is the same for every layer. On top of
-    // that the field changes slowly in time. Layers get different fixed offsets so
-    // they don't move in step when depth is off.
-    function flowPh(kx, w, i) {
-        return wrap(-kx * _wind + w * _time + 2.39 * i, 2 * Math.PI);
+    // Air-flow phases (rad). The field moves along with the near layer's wind: its
+    // waves have x wave numbers 0.0011 and 0.0029 rad/px in the shader. On top of
+    // that it changes slowly in time.
+    function flowPh(kx, w) {
+        return wrap(-kx * _wind + w * _time, 2 * Math.PI);
     }
 
     // Move the snow forward by dt seconds and upload the uniforms.
@@ -234,10 +230,7 @@ Item {
 
         fx.uWind = Qt.vector4d(windU(0), windU(1), windU(2), windU(3));
         fx.uFall = Qt.vector4d(fallU(0), fallU(1), fallU(2), fallU(3));
-        fx.uFlowPh1 = Qt.vector4d(flowPh(0.0011, 0.31, 0), flowPh(0.0011, 0.31, 1),
-                                  flowPh(0.0011, 0.31, 2), flowPh(0.0011, 0.31, 3));
-        fx.uFlowPh2 = Qt.vector4d(flowPh(0.0029, -0.23, 0), flowPh(0.0029, -0.23, 1),
-                                  flowPh(0.0029, -0.23, 2), flowPh(0.0029, -0.23, 3));
+        fx.uFlowPh = Qt.vector2d(flowPh(0.0011, 0.31), flowPh(0.0029, -0.23));
         fx.uTime = wrap(_time, 64.0);
     }
 

@@ -127,9 +127,24 @@ NVIDIA GeForce GTX 1070, proprietary driver, Qt Vulkan backend, 2 screens at 192
 | image | 0.17 | 0.19 | +0.02 |
 | fullscreen 1920×1080 | 0.31 | 0.37 | +0.06 (+19 %) |
 
-Snow alone (minus the redraw control) costs ≈ 30 % more, from the two extra `vec4` sines per pixel. That is still about 1 % of a 30 fps frame. Not yet measured on the UHD 620.
+Snow alone (minus the redraw control) costs ≈ 30 % more, from the two extra `vec4` sines per pixel. That is still about 1 % of a 30 fps frame. (This was the first version, with an air-flow field per layer.)
 
-### 3.6 Not measured
+### 3.6 UHD 620: air-flow variants
+
+The laptop of §1, `scripts/bench.sh -r 3 -s 8` with 5 configurations, 2026-12-17, all at 300 MHz. GPU ms per frame, median of 3 rounds (rounds agreed to 0.01 ms).
+
+| Config | v0.2.0 | field per layer, `sin` | field per layer, parabola instead of `sin` | **one shared field (kept)** |
+|---|---|---|---|---|
+| redraw control | 0.71 | 0.78 | 0.78 | 0.75 |
+| default, 30 fps | 1.77 | 2.52 | 2.99 | **2.16** |
+| heavy | 3.12 | 4.17 | 4.59 | **3.87** |
+| image | 2.38 | 3.04 | 3.44 | **2.71** |
+| fullscreen | 2.09 | 2.98 | 3.52 | **2.55** |
+
+- Replacing `sin` by a parabola (5–6 plain ALU instructions) was slower: on this GPU one `math.sin` costs less than the instructions that replace it. Total instruction count is what matters, not the extended-math unit.
+- One field for all layers (2 scalar sines instead of 2 `vec4`) halved the extra cost. Most of what is left (+0.39 ms at default) is the per-flake flutter and tumble code.
+
+### 3.7 Not measured
 
 - Other GPUs / drivers (AMD, ARM; NVIDIA only for dev, §3.5). The changes trade texture lookups for a few ALU instructions; that should help or be neutral elsewhere, but was not checked.
 - Larger screens (1080p, 1440p, 4K). The cost is per pixel, so expect ≈ GPU ms × (pixels / 0.92 Mpx) at the same clock; `fullscreen=1` (1.05 Mpx) scaled as expected (2.09 vs 1.78 ms).
