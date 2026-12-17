@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-17
 
 ### Performance
-- The snow is drawn as one quad per flake instead of a shader that checked every pixel of the screen. A frame now costs about a third of the GPU time: 0.72 ms instead of 2.16 ms on an Intel UHD 620 at 1280×720, 30 fps (heavy snow: 0.92 instead of 3.88 ms). The snow itself is now almost free; nearly all that is left is drawing the background. Figures: docs/PERFORMANCE.md §3.7.
+- The snow is drawn as one quad per flake instead of a shader that checked every pixel of the screen. A frame takes 0.72 ms of GPU time instead of 1.78 ms in 0.2.0 on an Intel UHD 620 at 1280×720, 30 fps, including the new motion below (heavy snow: 0.92 instead of 3.12 ms). The snow itself is now almost free; nearly all that is left is drawing the background. Figures: docs/PERFORMANCE.md §3.6–3.7.
 - On a 4K screen, density is capped at about 920 flakes per megapixel (8192 flakes in all).
 
 ### Changed

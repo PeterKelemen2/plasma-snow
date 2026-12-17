@@ -50,21 +50,25 @@ Harness, 1280×720 window (fullscreen: 1366×768), GPU at the 300 MHz floor unle
 
 Add a column per release.
 
-| Config | v0.1.1 | v0.2.0 |
-|---|---|---|
-| redraw control (`density=0 redraw=1`) | 1.00 | 0.71 |
-| no snow (`density=0`) | 1.00 | no frames |
-| default, 20 fps | 5.11 | 1.78 |
-| **default, 30 fps** | **5.12** | **1.78** (−65 %) |
-| default, 60 fps | 4.50² | 1.77 |
-| default, vsync | 4.41² | 1.71 |
-| heavy (`density=600 size=32`) | 6.79 | 3.12 (−54 %) |
-| image (default snow + 1:1 background) | 5.46 | 2.39 (−56 %) |
-| fullscreen 1366×768 | 5.94 | 2.09 (−65 %) |
+v0.3.0 was measured in a later session (§3.7); v0.2.0 re-measured there matched these numbers within 0.01 ms (§3.6).
+
+| Config | v0.1.1 | v0.2.0 | v0.3.0 |
+|---|---|---|---|
+| redraw control (`density=0 redraw=1`) | 1.00 | 0.71 | no frames⁴ |
+| no snow (`density=0`) | 1.00 | no frames | no frames |
+| default, 20 fps | 5.11 | 1.78 | 0.71 |
+| **default, 30 fps** | **5.12** | **1.78** (−65 %) | **0.72** (−60 %) |
+| default, 60 fps | 4.50² | 1.77 | 0.73 |
+| default, vsync | 4.41² | 1.71 | – |
+| heavy (`density=600 size=32`) | 6.79 | 3.12 (−54 %) | 0.92 (−71 %) |
+| image (default snow + 1:1 background) | 5.46 | 2.39 (−56 %) | 0.75 (−69 %) |
+| fullscreen 1366×768 | 5.94 | 2.09 (−65 %) | 0.88 (−58 %) |
 
 ² At 60 fps the GPU clock rises (351–359 MHz), so the same work takes fewer ms. Compare Mcycles (below): 1.58 vs 1.62 at 30 fps.
 
-For reference: a trivial full-screen shader (one color) takes 0.66 ms, so the snow itself went from ≈ 4.5 ms to ≈ 1.1 ms per frame.
+⁴ Since v0.3.0 the background is a separate item that doesn't change, so the redraw control (which only moves the clock) draws no frames.
+
+For reference: a trivial full-screen shader (one color) takes 0.66 ms, so from v0.1.1 to v0.2.0 the snow itself went from ≈ 4.5 ms to ≈ 1.1 ms per frame (and to ≈ 0.05–0.1 ms in v0.3.0, §3.7).
 
 ### 3.2 v0.1.1 (baseline)
 
@@ -144,7 +148,7 @@ The laptop of §1, `scripts/bench.sh -r 3 -s 8` with 5 configurations, 2026-12-1
 - Replacing `sin` by a parabola (5–6 plain ALU instructions) was slower: on this GPU one `math.sin` costs less than the instructions that replace it. Total instruction count is what matters, not the extended-math unit.
 - One field for all layers (2 scalar sines instead of 2 `vec4`) halved the extra cost. Most of what is left (+0.39 ms at default) is the per-flake flutter and tumble code.
 
-### 3.7 UHD 620: flakes as geometry
+### 3.7 v0.3.0: flakes as geometry (UHD 620)
 
 The laptop of §1, `scripts/bench.sh -r 3 -s 6`, 2026-12-17, interleaved with the previous dev version (one shared air-flow field, §3.6). Median of 3 rounds; GPU ms spread ≤ 0.01 ms, all at 300 MHz except where noted.
 

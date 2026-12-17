@@ -8,7 +8,7 @@ Everything needed to publish Snowfall on [store.kde.org](https://store.kde.org).
 
 - [ ] A store.kde.org account (KDE Store accounts are shared with the other Pling/OpenDesktop sites).
 - [ ] The release you're uploading is published on GitHub: `plasmasnow-<version>.tar.gz` from [Releases](https://github.com/PeterKelemen2/plasma-snow/releases).
-- [ ] Upload **0.2.0 or newer** (it has the SVG aspect-ratio fix from 0.1.1 and the performance work).
+- [ ] Upload **0.3.0 or newer** (it has the SVG aspect-ratio fix from 0.1.1 and the performance work).
 
 ## 2. Fields
 
@@ -16,7 +16,7 @@ Everything needed to publish Snowfall on [store.kde.org](https://store.kde.org).
 |-------|-------|
 | **Title** | `Snowfall` |
 | **Category** | The **Plasma 6** wallpaper plugins category. Don't pick the Plasma 5 one: Plasma 6's Get New… dialog lists only Plasma 6 categories. |
-| **Version** | Same as the file, e.g. `0.2.0` |
+| **Version** | Same as the file, e.g. `0.3.0` |
 | **License** | GPL-2.0-or-later ("GPLv2 or later") |
 | **Homepage / Source** | `https://github.com/PeterKelemen2/plasma-snow` |
 | **Tags** | `snow`, `winter`, `christmas`, `animated`, `wallpaper`, `plasma6`, `lightweight` |
@@ -42,7 +42,7 @@ Your wallpaper image with gently falling snow, light enough for laptops with int
 Snowfall shows your own wallpaper image with gently falling snow on top. The snow stays on the desktop, behind your icons and widgets, and never covers your windows.
 
 It is built to be light on laptops with integrated graphics:
-• The whole wallpaper (image and snow) is drawn by the GPU in a single pass.
+• The whole wallpaper (image and snow) is drawn by the GPU, and the snow only costs GPU time where there are flakes.
 • The frame rate is capped at 30 fps by default (60 fps or "match display" are available too).
 • The animation stops completely while a maximized or fullscreen window covers the screen. On an Intel UHD 620, Plasma then uses as little CPU as with a plain image wallpaper.
 
@@ -63,6 +63,13 @@ Source code, bug reports and how it works: https://github.com/PeterKelemen2/plas
 ```
 
 ### Changelog (for the release's "Changelog" entry)
+
+For **0.3.0**:
+```
+• More natural motion: flakes drift and curve with the air around them, swing like falling leaves, and tumble as they turn. Fall speeds vary more between flakes.
+• Even lighter on the GPU: a frame takes 0.72 ms instead of 1.78 ms in 0.2.0 on an Intel UHD 620, including the new motion.
+• On a 4K screen, density is capped at about 920 flakes per megapixel.
+```
 
 For **0.2.0**:
 ```
